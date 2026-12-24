@@ -7,6 +7,8 @@ static void cursor() {
 }
 
 // 마우스와 방향키로 커서를 옮긴다
+Waiting gWaiting;
+
 void a_men() {
     if (v::mouins) v::mok = mous();
     if (!kbhit()) return;
@@ -44,6 +46,7 @@ static void cursorOff() {
 // 20픽셀 간격의 줄 가운데 하나를 고른다. 고른 줄은 1부터, 취소는 0(must면 취소할 수 없다).
 // 둘째 묶음(x2 > 0)의 줄은 base2부터 센다
 i16 yasno(i16 x, i16 y, i16 rows, i16 w, i16 must, i16 x2, i16 y2, i16 rows2, i16 w2, i16 base2) {
+    const WaitFor waiting({Waiting::List, x, y, rows, w, x2, y2, rows2, w2});
     i16 r = -1;
     v::x = x, v::y = y - 10;
     v::mok = 0, v::key = 0;
@@ -367,6 +370,7 @@ i16 saveloadwin(i16 load, i16 x, i16 y, i16 must) {
 
 // 저장 다섯 칸 가운데 하나를 고른다. 취소는 -1
 i16 saveloadspop(i16 x, i16 y, i16 load, i16 must) {
+    const WaitFor waiting({Waiting::List, x, y, 5});  // 너비 0: 방향키 한 번에 한 칸(40픽셀)씩
     v::x = x, v::y = y;
     i16 slot = 0;
     v::mok = 0, v::key = 0;

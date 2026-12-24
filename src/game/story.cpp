@@ -14,6 +14,7 @@ static const Entry entries[] = {
 
 // 원본의 함수 포인터 표에 적힌 이야기를 실행한다
 i16 callGame(FP go) {
+    const WaitFor waiting({Waiting::None});
     const u16 seg = u16(go.seg - LOAD_SEG);
     for (const Entry& e : entries)
         if (e.seg == seg && e.off == go.off) return e.run();

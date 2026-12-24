@@ -293,6 +293,7 @@ bool Battle::swapTurn(int& turn, i16 who) {
             v::x = X, v::y = Y;
             v::mok = 0, v::key = 0;
             moput_1();
+            const WaitFor waiting({Waiting::Order, X, Y, i16(n), 80});
             while (v::mok < 2) {
                 moput();
                 if (v::mok == 2 || v::key == v::nokey) break;
@@ -323,6 +324,7 @@ bool Battle::swapTurn(int& turn, i16 who) {
 // 아군의 명령을 받는다: 공격, 기술, 순서, 도구, 달아나기. 취소는 방어
 void Battle::command(int& turn) {
     const i16 who = i16(order[turn]);
+    const WaitFor waiting({Waiting::Command, who});
     auto confirmed = [] { return v::mok == 1 || v::key == v::keyss; };
     done = 0;
     HPMP1(WX, WY, i8(who), 4);
@@ -459,6 +461,7 @@ i16 fight_pop() {
                 break;
             }
             if (mode == 1 && who < 5) {  // 아무 키나 누르면 자동을 멈춘다
+                const WaitFor waiting({Waiting::Auto});
                 v::key = 0, v::mok = 0;
                 if (v::mouins) v::mok = mous();
                 if (kbhit()) v::key = biosKey();

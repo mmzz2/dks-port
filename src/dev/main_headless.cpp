@@ -6,6 +6,10 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "../compat/dos.h"
 #include "../game/game.h"
@@ -18,7 +22,7 @@ extern std::map<u32, int> gCallCounts;
 extern bool gCountCalls;
 
 struct ScriptHost : Host {
-    std::vector<std::pair<u64, u16>> keys;  // (밀리초, BIOS 키 코드)
+    std::vector<std::pair<u64, u16>> keys;  // (마이크로초, BIOS 키 코드)
     u64 limit = 60000, every = 0, next = 0;
     std::string out;
     int shots = 0;
@@ -104,8 +108,37 @@ struct ScriptHost : Host {
     }
     void wait(int) override { tick(); }
     void poll() override { M.us += 1000, tick(); }
-    bool keyReady() override { return M.inputPos < keys.size() && keys[M.inputPos].first * 1000 <= M.us; }
+    bool keyReady() override {
+        if (bot && M.inputPos == keys.size() && M.us >= askAt && !gMute) ask();
+        return M.inputPos < keys.size() && keys[M.inputPos].first <= M.us;
+    }
     u16 keyGet() override { return keyReady() ? keys[M.inputPos++].second : 0; }
+
+    // ── 자동 플레이 (tools/play.py) ──
+    // 게임이 키를 기다릴 때마다 {시각, gWaiting, 데이터 세그먼트}를 표준 출력으로 보내고 표준 입력에서 할 일을 읽는다.
+    // 'K' 키(u16)와 다음에 물어볼 때까지의 ms(u16), 'R' 읽을 주소(u32)와 길이(u32), 'Q' 끝
+    bool bot = false;
+    u64 askAt = 0;
+    void ask() {
+        auto get = [](void* p, size_t n) { if (fread(p, 1, n, stdin) != n) throw Quit(); };
+        fwrite(&M.us, 8, 1, stdout), fwrite(&gWaiting, 18, 1, stdout), fwrite(&ds<u8>(0), 1, 0x3400, stdout), fflush(stdout);
+        for (;;) {
+            char op;
+            get(&op, 1);
+            if (op == 'Q') throw Quit();
+            u32 w[2];
+            if (op == 'R') {
+                get(w, 8);
+                fwrite(M.mem + w[0], 1, w[1], stdout), fflush(stdout);
+                continue;
+            }
+            u16 k[2];
+            get(k, 4);
+            if (k[0]) keys.push_back({M.us, k[0]});
+            askAt = M.us + k[1] * 1000;
+            return;
+        }
+    }
     void keyFlush() override { while (keyReady()) M.inputPos++; }
     struct Move { u64 ms; i16 x, y, b; };
     std::vector<Move> moves;  // 비었으면 마우스가 없는 컴퓨터
@@ -160,7 +193,7 @@ static int run(int argc, char** argv) {
     int formation = -1, battleMode = 0;
     std::vector<std::array<int, 3>> casts;
     std::vector<std::pair<int, std::string>> pokes;
-    std::string dump;
+    std::string dump, record;
     std::vector<std::string> natives;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -168,6 +201,12 @@ static int run(int argc, char** argv) {
         if (a == "--data") dir = next();
         else if (a == "--lbr3") save = next();          // 원본 폴더의 LBR3 대신 쓸 세이브
         else if (a == "--keys") keys = next();          // "7000:space 8000:down ..."
+        else if (a == "--play") host.bot = true;        // 키를 표준 입출력으로 주고받는다
+        else if (a == "--record") record = next();      // 누른 키를 "마이크로초 코드" 줄로 저장
+        else if (a == "--replay") {                     // --record로 저장한 것을 그대로 누른다
+            std::ifstream in(std::filesystem::u8path(next()));
+            for (unsigned long long t, k; in >> t >> k;) host.keys.push_back({t, u16(k)});
+        }
         else if (a == "--mouse") {                      // "7000:320,200,1 ..." 시각:x,y,단추(1 왼쪽, 2 오른쪽)
             const std::string t = next();
             unsigned long long ms;
@@ -212,9 +251,12 @@ static int run(int argc, char** argv) {
     }
     for (size_t p = 0; p < keys.size();) {
         size_t e = std::min(keys.find(' ', p), keys.size()), c = keys.find(':', p);
-        if (e > p) host.keys.push_back({strtoull(&keys[p], nullptr, 10), keyCode(keys.substr(c + 1, e - c - 1))});
+        if (e > p) host.keys.push_back({strtoull(&keys[p], nullptr, 10) * 1000, keyCode(keys.substr(c + 1, e - c - 1))});
         p = e + 1;
     }
+#ifdef _WIN32
+    if (host.bot) _setmode(0, _O_BINARY), _setmode(1, _O_BINARY);
+#endif
     std::string error;
     if (!loadGame(dir, error)) fatal("%s", error.c_str());
     if (!save.empty()) {
@@ -243,6 +285,10 @@ static int run(int argc, char** argv) {
     } catch (Quit&) {
     }
     host.finish();
+    if (!record.empty()) {
+        std::ofstream f(std::filesystem::u8path(record));
+        for (auto& [t, k] : host.keys) f << t << ' ' << k << '\n';
+    }
     if (!dump.empty()) {
         std::ofstream f(std::filesystem::u8path(dump), std::ios::binary);
         auto put = [&](const void* p, size_t n) { f.write(static_cast<const char*>(p), std::streamsize(n)); };

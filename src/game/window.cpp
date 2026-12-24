@@ -162,6 +162,7 @@ void sobywin() {
 
 // 소지품(0~44)이나 장비(50~57)를 고른다. 취소는 -1, kind가 2면 취소할 수 없다
 i16 sobyret(u16 x, i16 y, i16 kind, u16 gearX, i16 gearY, i16 who) {
+    const WaitFor waiting({Waiting::Bag, i16(x), y, 15, 80, i16(gearX), gearY, 8, 80});
     i16 r = -1;
     v::x = x, v::y = y - 10;
     v::key = 0, v::mok = 0;
@@ -216,6 +217,7 @@ i16 bigwin_1(i16 what, i16 arg) {
         return r;
     }
     if (what != 3) return what;
+    const WaitFor waiting({Waiting::Spells, v::moho_x, v::moho_y, 10, 96});
     v::mok = 0, v::key = 0;
     v::x = v::moho_x, v::y = v::moho_y;
     window_p(v::moho_x - 16, v::moho_y - 30, v::moho_x + 192, v::moho_y + 200);

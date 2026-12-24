@@ -4,6 +4,19 @@
 
 #include "vars.h"
 
+// 게임이 지금 어떤 입력을 기다리는지. 원본에는 없으며, 게임의 동작에는 쓰지 않는다 (개발용 자동 플레이, 터치 화면의 단추)
+struct Waiting {
+    enum Kind : i16 { None, Walk, World, List, Bag, Spells, Command, Order, Target, Text, Auto } kind;
+    i16 x, y, rows, w, x2, y2, rows2, w2;  // List와 Bag은 고를 줄의 자리, Command는 x에 인물, Target은 x에 고른 상대
+};
+extern Waiting gWaiting;
+struct WaitFor {
+    Waiting outer = gWaiting;
+    WaitFor(const Waiting& w) { gWaiting = w; }
+    ~WaitFor() { gWaiting = outer; }
+    WaitFor(const WaitFor&) = delete;
+};
+
 // 그림 (MFKPUTO, MFKPAGE)
 void newputo(i16 x, i16 y, const u8* img, const u8* mask, i16 rows);
 void putmark(i16 x, i16 y, const u8* mask, i16 color);

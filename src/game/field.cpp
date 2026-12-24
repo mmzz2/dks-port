@@ -1,9 +1,15 @@
 // 맵을 걷는다. 마을과 던전(mra1, walk_0), 세계 지도(mra_0, walk_1) (MFKWALK0, MFKWALK1)
 #include "game.h"
 
-static u8 *tiles() { return v::puter[0]; }
-static u8 *walls() { return v::puter[7]; }  // 충돌: 7~9 한쪽만 막힘, 10~17 출구, 18 주인공, firds부터 인물
-static u8 *events() { return v::puter[8]; }
+// 맵의 칸들. 구석의 인물이 맵 밖을 살피면 원본처럼 세그먼트 안에서 돈다
+struct Cells {
+    FP at;
+    u8& operator[](int i) const { return *(at + i).p(); }
+    Cells operator+(int i) const { return {at + i}; }
+};
+static Cells tiles() { return {v::puter[0]}; }
+static Cells walls() { return {v::puter[7]}; }  // 충돌: 7~9 한쪽만 막힘, 10~17 출구, 18 주인공, firds부터 인물
+static Cells events() { return {v::puter[8]}; }
 static u8* mat(int who) { return v::puter[2] + who * SPR * 8; }  // 걷는 그림 여덟 장
 static u16 cellAt(i16 a, i16 b) { return u16(b * v::d + a + v::d * 5 + 7); }
 
@@ -109,7 +115,7 @@ static void moveAll() {
 
 // 옆 칸에 lo 이상 hi 미만인 것이 있으면 그 반대쪽을 본다. 문이나 출구에서 막 들어온 방향이다
 static void faceAway(int lo, int hi) {
-    const u8* w = walls() + u16(v::xy);
+    const Cells w = walls() + u16(v::xy);
     auto in = [&](int d) { return w[d] >= lo && w[d] < hi; };
     if (in(1)) v::vd = 4;
     else if (in(-1)) v::vd = 6;
@@ -162,7 +168,7 @@ static u16 seed() { return u16(tcTime()); }
 // 주인공과 맞닿은 인물에게 말을 건다. 없으면 -1을 남긴다
 static i16 talkNear(i16 result) {
     xys();
-    const u8* w = walls() + u16(v::xy);
+    const Cells w = walls() + u16(v::xy);
     static const int look[4] = {5, 7, 3, 1};
     const int at[4] = {1, -1, v::d, -v::d};
     for (int k = 0; k < 4; k++) {
@@ -195,8 +201,21 @@ static bool menu(i16 map, i16& next) {
     return true;
 }
 
+// 출구로 나가면 설 칸. 원본 자료에는 벽 속에 떨어져 갇히는 출구가 셋 있어 옆의 멀쩡한 칸으로 바꾼다
+static i16 landing(u16 map, int exit) {
+    static const struct { u8 map, exit; i16 cell; } fixes[] = {
+        {54, 2, 487},    // 구덩이 → 맵 48. 원본은 0
+        {56, 7, 1240},   // 구덩이 → 맵 52. 원본은 0
+        {121, 0, 1529},  // 계단 → 맵 120. 원본은 1599
+    };
+    for (const auto& f : fixes)
+        if (f.map == map && f.exit == exit) return f.cell;
+    return v::wlcome[exit];
+}
+
 // 맵을 걸어다닌다. 다음에 갈 맵 번호를 돌려준다. 0은 게임 끝, 255는 전멸
 u16 walk_0(u16 map) {
+    const WaitFor waiting({Waiting::Walk});
     i16 next = 0, result = 0;
     auto leave = [&] {
         v::walk_pd = 0;
@@ -266,12 +285,18 @@ u16 walk_0(u16 map) {
                 walls()[cellAt(v::aa, v::bb)] = v::pdna;
                 if (event()) return next = v::lunix[0], leave();
             }
-            if (v::ftcheck == 1) return next = i16(map), v::aa = i16(cellAt(v::a, v::b)), leave();
+            if (v::ftcheck == 1) {
+                // 원본은 언제나 주인공이 지금 선 칸으로 돌아온다. 맵 28의 이야기(lato)를 윗방에서 시작하면
+                // 그 칸이 벽 속이라 갇히므로, 그때만 장면이 정해 둔 자리(aa)를 쓴다
+                const i16 at = i16(cellAt(v::a, v::b));
+                if (walls()[at] < 18) v::aa = at;
+                return next = i16(map), leave();
+            }
             const u8 wall = walls()[u16(v::xy)];
             if (wall < 18 && ((wall != 7 && wall != 9) || v::vd != 0)) {
                 if (wall > 9 && v::exits[wall - 10]) {
                     next = v::exits[wall - 10];
-                    v::aa = v::wlcome[wall - 10];
+                    v::aa = landing(map, wall - 10);
                     v::exitss = v::exits_x[wall - 10];
                     return leave();
                 }
@@ -381,6 +406,7 @@ void fnaop(i16 mode) {
 }
 
 u16 walk_1(u16 map) {
+    const WaitFor waiting({Waiting::World});
     i16 next = 0;
     auto leave = [&] {
         v::px = v::x, v::py = v::y;

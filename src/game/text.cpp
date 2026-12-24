@@ -136,6 +136,7 @@ void samuxy(i16 x, i16 y) { gHost->mouseMove(x, y); }
 
 // 키나 단추를 누르거나 ticks(1/18.2초)가 지나면 돌아온다
 void dlkey(u16 ticks) {
+    const WaitFor waiting({Waiting::Text});
     i16 oldX = v::x, oldY = v::y;
     u16 passed = 0;
     get();

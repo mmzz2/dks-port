@@ -299,7 +299,7 @@ i16 hanapop() {
     for (int i = 0; i < 14; i++) {
         dacSet(8, 63, 63, 63);
         delay(300);
-        dacSet(8, 63, 43, 63);
+        dacSet(8, 63, 63, 43);
         if (i == 6) {
             go(hero, 0, pic(2, 8), 0, 1, 0);
         } else if (i == 7) {

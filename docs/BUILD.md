@@ -68,8 +68,10 @@ python tools/android.py personal --install   개인판을 만들어 연결된 �
 | 명령 | 확인하는 것 | 시간 |
 |---|---|---|
 | `python tools/verify.py` | 옮긴 함수를 원본 기계어와 같은 상태에서 실행해 메모리, 화면, 팔레트, 지연, 소리 호출, 반환값을 비교 (오프닝, 이어 하기) | 25초 |
-| `python tools/verify_field.py` | 같은 비교를 필드, 메뉴, 상점, 물건, 배, 이야기에서. 저장하고 불러오기도 확인. `--full`은 216가지 전부(2분 남짓), `--release`는 배포판 조건으로 끝까지 도는지(30초) | 1분 |
+| `python tools/verify_field.py` | 같은 비교를 필드, 메뉴, 상점, 물건, 배, 이야기에서. 저장하고 불러오기와, 원본에서 벽 속에 갇히던 네 곳도 확인. `--full`은 216가지 전부(2분 남짓), `--release`는 배포판 조건으로 끝까지 도는지(30초) | 1분 |
 | `python tools/verify_battle.py` | 전투 한 판을 원본 코드와 이식판에서 따로 끝까지 돌려 모든 화면과 시각, 마지막 메모리를 비교. `--full`은 384가지 전부(5~7분), `--deep`은 함수마다 비교 | 1분 |
+| `python tools/play.py --from 0` | 새 게임부터 결말까지 키 입력만으로 자동 플레이. 구간마다 세이브와 키 기록을 `work/play/`에 남긴다 | 3~4분 |
+| `python tools/play.py --check -v` | 그 기록을 원본 코드와 이식판에서 다시 돌려 모든 화면과 시각, 마지막 메모리, 저장 파일을 비교 | 약 13분(`--jobs 9`) |
 | `python tools/ref/compare.py opening`, `... slot2` | 멈춘 화면이 DOSBox-X 녹화와 모든 픽셀이 같은지 | 30초, 10초 |
 | `python tools/re/music.py` | 25곡에서 OPL2에 쓰는 값과 시점이 원본 드라이버와 같은지 | 5초 |
 | `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체와 필드와 전투 상황 16가지의 화면, 음악이 PC와 바이트 단위로 같은지 | 45초 |

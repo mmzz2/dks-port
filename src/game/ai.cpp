@@ -320,6 +320,7 @@ void hp_kill(i16 who, i16 target, i16 kind, i16 nature, i16 all, i16 what) {
 
 // 기술을 쓸 상대를 화살표로 고른다. gcho에 남기고 1, 그만두면 0. 회복이면 아군부터 보이고 Enter로 편을 바꾼다
 i16 who_p(i16 backX, i16 backY, i16 n) {
+    const WaitFor waiting({Waiting::Target});
     get();
     bool enemies = spell(n - 1).kind >= 0;
     int at = enemies ? 5 : 0;
@@ -341,6 +342,7 @@ i16 who_p(i16 backX, i16 backY, i16 n) {
     v::mok = 0, v::key = 0;
     while (v::key != v::nokey) {
         const int old = at;
+        gWaiting.x = i16(at);
         v::x = 150, v::y = 150;
         if (v::mouins) samuxy(v::x, v::y);
         v::px = v::x, v::py = v::y;

@@ -398,6 +398,7 @@ static void run(u16 stopSp) {
         segOver = -1;
         int rep = 0;
         if (cpu.ip == 0x0B5E && cpu.s[CS] == 0x0B90 + LOAD_SEG) delay(100);  // _gameover의 끝. 원본은 여기서 영원히 맴돈다
+        if (cpu.ip == 0x042A && cpu.s[CS] == 0x1C3B + LOAD_SEG) delay(100);  // _endlove의 끝도 그렇다
         static u64 since, steps;
         if (M.us != since) since = M.us, steps = 0;
         else if (++steps > 50'000'000) fatal("원본이 끝나지 않는 반복에 빠짐 (%04x:%04x)", cpu.s[CS] - LOAD_SEG, cpu.ip);

@@ -228,14 +228,16 @@ def story_jobs():
         story(f"{p}_endlove", 0xB0, p, 700, "", 200000)
 
 
+FIGHT = ["space"] * 14 + ["down", "space", "down", "space", "esc"]  # 커서는 공격에 놓여 있어 Space만 눌러도 싸운다
+
+
 def battle_jobs():
     """전투가 나오는 이야기를 건너뛰지 않고 정말 싸운다. 아군은 강하게 해 둔다"""
     strong = {PARTY + 0x34 * i + 4 * k: struct.pack("<2h", *[9000 if k < 2 else 900] * 2) for i in range(5) for k in range(8)}
-    fight = ["space"] * 14 + ["down", "space", "down", "space", "esc"]  # 커서는 공격에 놓여 있어 Space만 눌러도 싸운다
     for j in [j for j in JOBS if j["name"].startswith("story_") and j["name"][6:] in BATTLES]:
         save = dict(j["save"], pokes={**j["save"]["pokes"], **strong})
         first = [k for k in j["keys"].split() if k.endswith((":up", ":down")) and 48000 <= int(k.split(":")[0]) < 48500]
-        keys = " ".join([BOOT, *first, *(f"{t}:{fight[i % len(fight)]}" for i, t in enumerate(range(48500, j["until"], 400)))])
+        keys = " ".join([BOOT, *first, *(f"{t}:{FIGHT[i % len(FIGHT)]}" for i, t in enumerate(range(48500, j["until"], 400)))])
         JOBS.append(dict(j, name="battle_" + j["name"][6:], keys=keys, args=[], save=save))
 
 
@@ -269,6 +271,27 @@ def saving():
         f.unlink()
     ok = len(a) == len(b) and changed == {2} and len(seen[0]) > 50 and seen[0] == seen[1]
     print(f"저장하고 불러오기: {'같음' if ok else '다름'} (바뀐 칸 {sorted(changed)}, 화면 {len(seen[0])}개)")
+    return ok
+
+
+def traps():
+    """원본에서 주인공이 벽 속에 갇히는 네 곳. 이식판에서만 고쳤으므로 원본과 비교하지 않고, 나온 뒤 걸을 수 있는지 본다"""
+    base, ok = 0x1000 * 16 + 0x39B2 * 16, True
+    strong = {PARTY + 0x34 * i + 4 * k: struct.pack("<2h", *[9000 if k < 2 else 900] * 2) for i in range(5) for k in range(8)}
+    for m, p, at, k, to, spot in ((54, 19, 16 * 28 + 12, "right", 48, 487), (56, 19, 17 * 34 + 22, "down", 52, 1240), (121, 29, 33 * 73 + 33, "down", 120, 1529), (28, 7, 957, "left", 28, 1840)):
+        story = m == 28
+        t = 900000 if story else 56000
+        walk = f"48000:{k} 48300:{k} " + " ".join(f"{x}:{FIGHT[i % len(FIGHT)]}" for i, x in enumerate(range(48500, t, 400))) if story else f"48000:{k}"
+        f, out = OUT / f"trap_{m}.lbr3", OUT / f"trap_{m}.dump"
+        saves.make(f, 2, aa=at, pokes={MAP: bytes([m, p]), BOAT: b"\0", **(strong if story else {})})
+        subprocess.run([ROOT / "work/build/dks_dev.exe", "--release", *([] if story else ["--nofight"]), "--lbr3", f, "--keys", f"{BOOT} {walk}", "--limit", str(t), "--dump", out], check=True, stdout=subprocess.DEVNULL)
+        d = out.read_bytes()
+        out.unlink()
+        w = size_of(to)[0]
+        a, b = (struct.unpack_from("<h", d, base + x)[0] for x in (0x246E, 0x2478))
+        good = d[base + MAP] == to and (b + 5) * w + a + 7 == spot
+        ok &= good
+        print(f"갇히는 곳 {m} → {to}: {'고쳐짐' if good else '틀림'} (맵 {d[base + MAP]}, 칸 {(b + 5) * w + a + 7})")
     return ok
 
 
@@ -317,6 +340,7 @@ def main():
     t, bad, never, took = time.time(), 0, None, []
     with ThreadPoolExecutor(a.jobs) as ex:
         saved = None if a.names or a.only else ex.submit(saving)
+        freed = None if a.names or a.only else ex.submit(traps)
         for j, code, out in ex.map(run, jobs):
             u = re.search(r"불리지 않음:(.*)", out)
             if u:
@@ -330,7 +354,7 @@ def main():
     if a.times:
         print(*(f"{s}초 {n}" for s, n in sorted(took, reverse=True)[:25]), sep="\n")
     print(f"{len(jobs)}개 가운데 {bad}개 실패 ({time.time() - t:.0f}초)")
-    return int(bad > 0 or saved is not None and not saved.result())
+    return int(bad > 0 or saved is not None and not (saved.result() and freed.result()))
 
 
 if __name__ == "__main__":
