@@ -21,7 +21,7 @@ local.properties
 .cxx/
 **/build/
 captures/
-# SDL·FreeType 소스 (Gradle이 준비)
+# SDL (tools/android.py가 준비)
 /platform/android/.sdl/
 # 서명 키는 private/android/에 둔다. 잘못 놓아도 올라가지 않게
 *.jks

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">엘시드</string>
+    <string name="setup_text">원본 게임이 필요합니다.\n\nDKS.EXE가 들어 있는 엘시드 폴더를 골라 주세요. 필요한 파일을 앱 안으로 복사하며, 원본은 바뀌지 않습니다.</string>
+    <string name="setup_pick">폴더 고르기</string>
+    <string name="setup_copying">복사하는 중…</string>
+    <string name="setup_missing">이 폴더에는 다음 파일이 없습니다: %s</string>
+    <string name="setup_failed">복사하지 못했습니다: %s</string>
+</resources>

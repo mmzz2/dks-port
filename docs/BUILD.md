@@ -1,8 +1,8 @@
 # 빌드와 검사
 
-명령은 저장소 루트에서 실행한다. 지금은 Windows PC판만 있다.
+명령은 저장소 루트에서 실행한다.
 
-## 빌드
+## PC판 (Windows)
 
 필요한 것: Visual Studio 2022(C++ 데스크톱 개발), Python 3.10 이상, 인터넷(처음 한 번 SDL3와 ymfm을 받는다).
 
@@ -17,7 +17,7 @@ python tools/build.py
 | `dks.exe`, `SDL3.dll` | 게임 |
 | `dks_dev.exe` | 창 없는 개발용. 가상 시간으로 대본을 돌리고, 원본 코드를 해석해 비교한다 |
 
-## 실행
+실행:
 
 ```
 work/build/dks.exe --data private/ELCID
@@ -28,6 +28,25 @@ work/build/dks.exe --data private/ELCID
 - 키: 방향키, Space(확인), Esc(취소), F11(전체 화면). 마우스는 왼쪽이 확인, 오른쪽이 취소다.
 - 오프닝까지 옮겨졌다. 그 뒤 필드로 넘어가거나 세이브를 이어 하면 안내를 띄우고 끝난다.
 
+## 안드로이드판
+
+필요한 것: Android SDK 플랫폼 36, NDK 28.2.13676358, SDK용 CMake 3.31.6, JDK 17 이상. `ANDROID_HOME`에 SDK 경로를 지정한다. Gradle과 SDL은 처음 한 번 자동으로 받는다.
+
+```
+python tools/android.py                      개인판과 공개판
+python tools/android.py personal --install   개인판을 만들어 연결된 기기에 설치
+```
+
+| 판 | 앱 ID | 원본 데이터 |
+|---|---|---|
+| 개인판 `personal` | `dev.dksport.elcid` | `private/ELCID/`를 APK에 넣는다. **배포하지 않는다** |
+| 공개판 `pub` | `dev.dksport.elcid.pub` | 넣지 않는다. 처음 켤 때 원본 폴더를 고르면 앱 안으로 복사한다 |
+
+- APK는 `work/android/app/outputs/apk/`에 생긴다. 아직 디버그 서명뿐이다. 안드로이드 7.0 이상, 64비트 기기에서 돈다.
+- 화면을 누르면 마우스 왼쪽 단추(선택·확인), 뒤로 단추는 취소다. 키보드도 된다. 가상 방향패드와 게임패드는 6단계에서 넣는다.
+- 세이브는 앱 안에만 있어서 앱을 지우면 함께 지워진다.
+- 앱이 뒤로 가거나 화면이 꺼지면 게임과 소리가 멈추고, 돌아오면 그 자리에서 이어진다.
+
 ## 검사
 
 원본 자료가 필요해 로컬에서만 돌린다. 모두 실패하면 0이 아닌 종료 코드를 낸다.
@@ -37,6 +56,7 @@ work/build/dks.exe --data private/ELCID
 | `python tools/verify.py` | 옮긴 함수를 원본 기계어와 같은 상태에서 실행해 메모리, 화면, 팔레트, 지연, 소리 호출, 반환값을 비교 | 25초 |
 | `python tools/ref/compare.py opening --until 314` | 멈춘 화면이 DOSBox-X 녹화와 모든 픽셀이 같은지 | 20초 |
 | `python tools/re/music.py` | 25곡에서 OPL2에 쓰는 값과 시점이 원본 드라이버와 같은지 | 5초 |
+| `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체의 화면과 음악이 PC와 바이트 단위로 같은지 | 40초 |
 | `python tools/assets/check.py` | 데이터 파일이 [FORMATS.md](FORMATS.md)와 맞는지 | 몇 초 |
 | `python tools/re/manifest.py` | 원본 폴더가 바뀌지 않았는지 | 몇 초 |
 

@@ -1,9 +1,10 @@
-// PC판. 게임은 원본처럼 멈춰 기다리는 구조라 별도 스레드에서 돌리고, 주 스레드가 화면과 입력을 맡는다.
+// PC판과 안드로이드판의 공통 앱. 게임은 원본처럼 멈춰 기다리는 구조라 별도 스레드에서 돌리고, 주 스레드가 화면과 입력을 맡는다.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <ctime>
 #include <deque>
@@ -29,7 +30,7 @@ u16 biosCode(SDL_Scancode s) {
     static const char* rows[] = {"1234567890-=", "qwertyuiop[]", "asdfghjkl;'", "zxcvbnm,./"};
     static const u8 first[] = {0x02, 0x10, 0x1E, 0x2C};
     switch (s) {
-        case SDL_SCANCODE_ESCAPE: return 0x011B;
+        case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_AC_BACK: return 0x011B;
         case SDL_SCANCODE_BACKSPACE: return 0x0E08;
         case SDL_SCANCODE_TAB: return 0x0F09;
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return 0x1C0D;
@@ -55,7 +56,10 @@ u16 biosCode(SDL_Scancode s) {
 }
 
 struct App : Host {
-    std::atomic<bool> quit{false};
+    std::atomic<bool> quit{false}, paused{false};
+    std::mutex pauseLock;
+    std::condition_variable pauseEnd;
+    SDL_AudioStream* stream = nullptr;
     std::unique_ptr<Audio> audio;
     fs::path saveDir;
 
@@ -71,6 +75,40 @@ struct App : Host {
     // 게임 스레드만 쓴다
     u64 base = SDL_GetTicksNS(), copied = 0, flipped = 0;
 
+    // 게임 스레드가 자주 지나는 곳. 앱이 뒤로 가 있으면 여기서 멈춘다
+    void checkpoint() {
+        if (paused) {
+            std::unique_lock<std::mutex> g(pauseLock);
+            pauseEnd.wait(g, [&] { return !paused || quit; });
+        }
+        if (quit) throw Quit();
+    }
+    void setPaused(bool on) {
+        {
+            std::lock_guard<std::mutex> g(pauseLock);
+            paused = on;
+        }
+        pauseEnd.notify_all();
+        if (stream) on ? SDL_PauseAudioStreamDevice(stream) : SDL_ResumeAudioStreamDevice(stream);
+        std::lock_guard<std::mutex> g(inputLock);
+        keys.clear(), held = clicked = 0;
+    }
+    void stop() {
+        {
+            std::lock_guard<std::mutex> g(pauseLock);
+            quit = true;
+        }
+        pauseEnd.notify_all();
+    }
+    // 뒤로 가는 알림은 이벤트 큐로 받으면 늦으므로 운영체제가 알리는 자리에서 바로 처리한다
+    static bool SDLCALL watch(void* user, SDL_Event* e) {
+        App* a = static_cast<App*>(user);
+        if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) a->setPaused(true);
+        else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) a->setPaused(false);
+        else if (e->type == SDL_EVENT_TERMINATING) a->stop();
+        return true;
+    }
+
     void copyFrame() {
         copied = SDL_GetTicksNS();
         u32 colors[256];
@@ -85,13 +123,13 @@ struct App : Host {
     }
     // 가상 시계 M.us가 실제 시계를 앞서지 않게 기다린다. 많이 밀렸으면 따라잡으려 하지 않는다
     void sync() {
-        if (quit) throw Quit();
+        checkpoint();
         u64 now = SDL_GetTicksNS(), due = base + M.us * 1000;
         if (now - copied >= 8 * MS || (due > now && due - now >= 4 * MS)) copyFrame(), now = SDL_GetTicksNS();
         if (now > due + 50 * MS) base += now - due;
         while (due > now) {
             SDL_DelayNS(std::min<u64>(due - now, 50 * MS));
-            if (quit) throw Quit();
+            checkpoint();
             now = SDL_GetTicksNS();
         }
     }
@@ -106,7 +144,7 @@ struct App : Host {
         }
         flipped = SDL_GetTicksNS();
         copyFrame();
-        if (quit) throw Quit();
+        checkpoint();
     }
 
     bool keyReady() override { std::lock_guard<std::mutex> g(inputLock); return !keys.empty(); }
@@ -156,7 +194,7 @@ struct App : Host {
     void event(const SDL_Event& e, SDL_Renderer* r) {
         std::lock_guard<std::mutex> g(inputLock);
         switch (e.type) {
-            case SDL_EVENT_QUIT: quit = true; break;
+            case SDL_EVENT_QUIT: stop(); break;
             case SDL_EVENT_KEY_DOWN:
                 if (u16 k = biosCode(e.key.scancode); k && keys.size() < 15) keys.push_back(k);  // BIOS 버퍼 크기
                 break;
@@ -215,22 +253,38 @@ int run(int argc, char** argv) {
     app.audio = std::make_unique<Audio>();
     gHost = &app;
 
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // 뒤로 단추는 취소(Esc)
+
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL: %s", SDL_GetError());
     SDL_Window* window;
     SDL_Renderer* renderer;
-    if (!SDL_CreateWindowAndRenderer("엘시드", 1280, 960, SDL_WINDOW_RESIZABLE, &window, &renderer)) fatal("창: %s", SDL_GetError());
+#ifdef SDL_PLATFORM_ANDROID
+    const SDL_WindowFlags flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_RESIZABLE;
+#else
+    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
+#endif
+    if (!SDL_CreateWindowAndRenderer("엘시드", 1280, 960, flags, &window, &renderer)) fatal("창: %s", SDL_GetError());
     SDL_SetRenderVSync(renderer, 1);
     SDL_SetRenderLogicalPresentation(renderer, SCREEN_W, VIEW_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+    SDL_Texture* texture = nullptr;
+    auto makeTexture = [&] {
+        if (texture) SDL_DestroyTexture(texture);
+        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+        if (texture) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
+        std::lock_guard<std::mutex> g(app.frameLock);
+        app.fresh = true;
+    };
+    makeTexture();
     if (!texture) fatal("화면: %s", SDL_GetError());
-    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
-    SDL_AudioStream* stream = nullptr;
+    SDL_AudioStream*& stream = app.stream;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {  // 소리 장치가 없어도 게임은 한다
         const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, Audio::RATE};
         stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, app.audio.get());
         if (stream) SDL_ResumeAudioStreamDevice(stream);
     }
 
+    SDL_AddEventWatch(App::watch, &app);
     std::string failure;
     std::atomic<bool> done{false};
     std::thread game([&] {
@@ -249,20 +303,22 @@ int run(int argc, char** argv) {
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
                 continue;
             }
+            if (e.type == SDL_EVENT_RENDER_DEVICE_RESET || e.type == SDL_EVENT_RENDER_TARGETS_RESET) makeTexture();
             app.event(e, renderer);
         }
-        if (stopAfter && SDL_GetTicks() > u64(stopAfter)) app.quit = true;
+        if (stopAfter && SDL_GetTicks() > u64(stopAfter)) app.stop();
         {
             std::lock_guard<std::mutex> g(app.frameLock);
-            if (app.fresh) SDL_UpdateTexture(texture, nullptr, app.frame.data(), SCREEN_W * 4), app.fresh = false;
+            if (app.fresh && texture) SDL_UpdateTexture(texture, nullptr, app.frame.data(), SCREEN_W * 4), app.fresh = false;
         }
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+        if (texture) SDL_RenderTexture(renderer, texture, nullptr, nullptr);
         if (!SDL_RenderPresent(renderer) || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) SDL_Delay(10);
     }
     game.join();
-    if (stream) SDL_DestroyAudioStream(stream);  // app.audio보다 먼저
+    SDL_RemoveEventWatch(App::watch, &app);
+    if (stream) SDL_DestroyAudioStream(stream), stream = nullptr;  // app.audio보다 먼저
     if (!failure.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "엘시드", failure.c_str(), window);
     SDL_DestroyTexture(texture), SDL_DestroyRenderer(renderer), SDL_DestroyWindow(window);
     printf("%.1f초 동안 실행\n", double(M.us) / 1e6);

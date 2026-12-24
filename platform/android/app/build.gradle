@@ -1,0 +1,64 @@
+plugins { id 'com.android.application' }
+
+def repo = file('../../..')
+def out = new File(repo, 'work/android')
+// 개인판 APK에는 원본 데이터가 들어가므로 결과물은 모두 git에서 제외된 work/에 둔다
+layout.buildDirectory = new File(out, 'app')
+
+def sdl = file('../.sdl/SDL3-3.4.22.aar')
+if (!sdl.exists()) throw new GradleException('SDL이 없습니다. tools/android.py로 빌드하세요')
+
+// 개인판에 넣을 원본 게임 파일. private/의 다른 것(서명 키 등)이 섞이지 않게 ELCID만 복사한다
+abstract class GameData extends DefaultTask {
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE) abstract DirectoryProperty getFrom()
+    @OutputDirectory abstract DirectoryProperty getInto()
+    @Inject abstract FileSystemOperations getFs()
+    @TaskAction void run() {
+        def src = from, dst = into
+        fs.sync { it.from(src) { exclude '*.BAK' }; it.into(dst.dir('elcid')) }
+    }
+}
+def gameData = tasks.register('gameData', GameData) {
+    from = new File(repo, 'private/ELCID')
+}
+
+android {
+    namespace = 'dev.dksport.elcid'
+    compileSdk = 36
+    ndkVersion = '28.2.13676358'
+    defaultConfig {
+        applicationId = 'dev.dksport.elcid'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }  // x86_64는 에뮬레이터용
+        externalNativeBuild { cmake {
+            arguments '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
+            targets 'dks'
+        } }
+    }
+    flavorDimensions = ['data']
+    productFlavors {
+        personal { dimension 'data' }                             // 개인판: 원본 데이터 포함. 배포하지 않는다
+        pub { dimension 'data'; applicationIdSuffix '.pub' }      // 공개판: 사용자가 원본 폴더를 고른다
+    }
+    externalNativeBuild { cmake {
+        path = new File(repo, 'CMakeLists.txt')
+        version = '3.31.6'
+        buildStagingDirectory = new File(out, 'cxx')
+    } }
+    buildFeatures { prefab = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    onVariants(selector().withFlavor('data', 'personal')) {
+        it.sources.assets.addGeneratedSourceDirectory(gameData) { t -> t.into }
+    }
+}
+
+dependencies { implementation files(sdl) }

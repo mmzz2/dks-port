@@ -26,11 +26,15 @@ else()
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-# SDL3 (zlib). Windows는 미리 빌드된 개발 묶음을 쓴다
+# SDL3 (zlib). Windows는 미리 빌드된 개발 묶음을, 안드로이드는 Gradle이 넘겨주는 AAR을 쓴다
 if(MSVC)
   set(SDL 3.4.22)
   dks_fetch(sdl3 SDL3-devel-${SDL}-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-${SDL}/SDL3-devel-${SDL}-VC.zip
     8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b)
   set(SDL3_DIR ${sdl3_SOURCE_DIR}/cmake)
 endif()
-find_package(SDL3 3.4 REQUIRED CONFIG)
+if(ANDROID)
+  find_package(SDL3 CONFIG)  # NDK만으로 dks_dev를 빌드할 때는 없다
+else()
+  find_package(SDL3 3.4 REQUIRED CONFIG)
+endif()
