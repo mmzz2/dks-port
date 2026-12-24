@@ -7,7 +7,7 @@
 | 필요한 것 | 비고 |
 |---|---|
 | 원본 게임 | `private/ELCID/`에 둔다 |
-| Python 3.10 이상, `capstone` | `pip install capstone` (디스어셈블에만 필요) |
+| Python 3.10 이상, `capstone`, `numpy`, `Pillow` | `pip install capstone numpy pillow` (`capstone`은 디스어셈블, 나머지는 리소스 추출에 필요) |
 | Ghidra 12.2, JDK 21 이상 | 확인한 조합은 Ghidra 12.2 + JDK 25 |
 | DOSBox-X 2026.12.01 | [릴리스](https://github.com/joncampbell123/dosbox-x/releases/tag/dosbox-x-v2026.12.01)의 `vsbuild-win64-portable.zip`을 `work/third_party/dosbox-x/app/`에 푼다. 다른 곳에 있으면 `DOSBOX_X`에 실행 파일 경로를 지정 |
 | ffmpeg | 녹화에서 그림을 뽑을 때만 필요 |
@@ -31,6 +31,17 @@ python tools/re/disasm.py main putbbm
 - 경로는 환경 변수 `GHIDRA_HOME`, `GHIDRA_JDK`로도 줄 수 있다.
 - Ghidra 주소는 원본 세그먼트에 `0x1000`을 더한 값이다. `disasm.py`는 원본 세그먼트를 그대로 표시한다.
 - `emuTop@` 심볼 하나는 메모리 이미지 밖이라 건너뛴다. 게임 코드와 무관하다.
+
+## 리소스 검사와 추출
+
+```
+python tools/assets/check.py
+python tools/assets/extract.py
+```
+
+- `check.py`는 모든 데이터 파일이 [FORMATS.md](FORMATS.md)의 설명과 맞는지 검사하고, 하나라도 어긋나면 종료 코드 1을 낸다.
+- `extract.py`는 `work/extracted/`에 그림(PNG), 맵 전체 그림과 `maps.json`, 메시지와 컷신 스크립트(유니코드), 음악(CMF), 음성(WAV), 수치 표(TSV)를 만든다. 약 10초 걸리고 파일은 901개다. 원작 저작물이므로 커밋하지 않는다.
+- 스프라이트 그림의 자홍색은 투명한 부분이다.
 
 ## 원본 실행과 기준 녹화
 
