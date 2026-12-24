@@ -1,0 +1,212 @@
+// 창 없이 가상 시간으로 돌리는 개발용 실행 파일. 입력 대본, 화면 저장, 원본과의 비교를 맡는다.
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+
+#include "../compat/dos.h"
+#include "../game/game.h"
+#include "../compat/audio.h"
+#include "cpu.h"
+
+void addLibraryHooks();
+void addGameHooks();
+extern std::map<u32, int> gCallCounts;
+extern bool gCountCalls;
+
+struct ScriptHost : Host {
+    std::vector<std::pair<u64, u16>> keys;  // (밀리초, BIOS 키 코드)
+    u64 limit = 60000, every = 0, next = 0;
+    std::string out;
+    int shots = 0;
+    // 보인 화면마다 {시각 ms, 길이 ms, 6비트 RGB의 CRC-32, 그림 여부}. 80ms 넘게 멈춘 화면은 색 16개와 색 번호를 덧붙인다
+    FILE* frames = nullptr;
+    std::vector<u8> page, dac;
+    u64 heldFrom = 0, seen = 0;
+    bool glimpsed = false;
+    FILE* wav = nullptr;
+    std::unique_ptr<Audio> audio;
+    u64 rendered = 0;
+
+    void record() {  // 지난번부터 지금까지 보인 화면은 지금 M에 있는 화면이다
+        const u8 *v = M.vram + (M.visiblePage & 1) * PAGE_PIXELS, *c = M.dac[0];
+        if (page.empty() || memcmp(page.data(), v, page.size()) || memcmp(dac.data(), c, dac.size()))
+            flushFrame(), page.assign(v, v + SCREEN_W * SCREEN_H), dac.assign(c, c + 48), heldFrom = seen;
+        seen = M.us;
+    }
+    // 원본은 그리느라 시간이 걸려 잠깐이라도 보이는 화면. 가상 시간으로는 0초여도 남긴다
+    void glimpse() {
+        if (frames && !gMute) record(), glimpsed = true;
+    }
+    void pageShown() override { glimpse(); }
+    void flushFrame() {
+        if (page.empty() || (seen == heldFrom && !glimpsed)) return;
+        glimpsed = false;
+        static u32 table[256];
+        if (!table[1])
+            for (u32 i = 0; i < 256; i++) {
+                table[i] = i;
+                for (int k = 0; k < 8; k++) table[i] = table[i] >> 1 ^ (table[i] & 1 ? 0xEDB88320 : 0);
+            }
+        u32 crc = ~0u;
+        for (u8 p : page)
+            for (int k = 0; k < 3; k++) crc = crc >> 8 ^ table[(crc ^ dac[p * 3 + k]) & 255];
+        const u32 head[4] = {u32(heldFrom / 1000), u32((seen - heldFrom) / 1000), ~crc, seen - heldFrom >= 80000};
+        fwrite(head, 4, 4, frames);
+        if (head[3]) fwrite(dac.data(), 1, 48, frames), fwrite(page.data(), 1, page.size(), frames);
+    }
+    void renderSound() {
+        i16 b[512];
+        for (u64 want = M.us * Audio::RATE / 1000000; rendered < want;) {
+            int n = int(std::min<u64>(512, want - rendered));
+            audio->render(b, n), fwrite(b, 2, n, wav), rendered += n;
+        }
+    }
+    void finish() {
+        if (frames) flushFrame(), fclose(frames);
+        if (!wav) return;
+        u32 bytes = u32(rendered * 2), h[11] = {0x46464952, 36 + bytes, 0x45564157, 0x20746D66, 16, 0x10001, Audio::RATE, Audio::RATE * 2, 0x100002, 0x61746164, bytes};
+        fseek(wav, 0, SEEK_SET), fwrite(h, 1, 44, wav), fclose(wav);
+    }
+    void song(const u8* p, int loops) override { if (audio) audio->song(p, loops); }
+    void songStop() override { if (audio) audio->songStop(); }
+    void songVolume(int v) override { if (audio) audio->songVolume(v); }
+    void voice(const u8* p) override { glimpse(); if (audio) audio->voice(p); }
+    void voiceStop() override { if (audio) audio->voiceStop(); }
+
+    void tick() {
+        if (!gMute && frames) record();
+        if (!gMute && audio) renderSound();
+        if (!gMute && every && M.us / 1000 >= next) next = M.us / 1000 + every, shot();
+        if (M.us / 1000 >= limit) throw Quit();
+    }
+    void shot() {
+        // 색을 입힌 24비트 BMP. 위에서 아래로 저장한다
+        std::vector<u8> b(54 + SCREEN_W * SCREEN_H * 3);
+        auto p32 = [&](int o, i32 v) { memcpy(&b[o], &v, 4); };
+        b[0] = 'B', b[1] = 'M', p32(2, i32(b.size())), p32(10, 54), p32(14, 40), p32(18, SCREEN_W), p32(22, -SCREEN_H);
+        b[26] = 1, b[28] = 24;
+        const u8* v = M.vram + (M.visiblePage & 1) * PAGE_PIXELS;
+        for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
+            for (int c = 0; c < 3; c++) b[54 + i * 3 + c] = u8(M.dac[v[i]][2 - c] * 255 / 63);
+        char name[64];
+        snprintf(name, sizeof name, "/%07llu.bmp", (unsigned long long)M.us / 1000);
+        if (FILE* f = fopen((out + name).c_str(), "wb")) fwrite(b.data(), 1, b.size(), f), fclose(f), shots++;
+    }
+    void wait(int) override { tick(); }
+    void poll() override { M.us += 1000, tick(); }
+    bool keyReady() override { return M.inputPos < keys.size() && keys[M.inputPos].first * 1000 <= M.us; }
+    u16 keyGet() override { return keyReady() ? keys[M.inputPos++].second : 0; }
+    void keyFlush() override { while (keyReady()) M.inputPos++; }
+    struct Move { u64 ms; i16 x, y, b; };
+    std::vector<Move> moves;  // 비었으면 마우스가 없는 컴퓨터
+    bool mouse(i16& x, i16& y, i16& b) override {
+        for (; M.mousePos < moves.size() && moves[M.mousePos].ms * 1000 <= M.us; M.mousePos++) {
+            const Move& m = moves[M.mousePos];
+            M.mouseX = m.x, M.mouseY = m.y, M.mouseButtons = m.b;
+        }
+        x = M.mouseX, y = M.mouseY, b = M.mouseButtons;
+        return !moves.empty();
+    }
+    void mouseMove(i16 x, i16 y) override { M.mouseX = x, M.mouseY = y; }
+};
+
+static u16 keyCode(const std::string& s) {
+    static const std::pair<const char*, u16> names[] = {{"space", 0x3920}, {"esc", 0x011B}, {"up", 0x4800}, {"down", 0x5000},
+                                                        {"left", 0x4B00}, {"right", 0x4D00}, {"enter", 0x1C0D}};
+    for (auto& [n, c] : names)
+        if (s == n) return c;
+    fatal("모르는 키: %s", s.c_str());
+}
+
+static int run(int argc, char** argv) {
+    ScriptHost host;
+    std::string dir = "private/ELCID", keys;
+    u32 startTime = 0;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto next = [&] { if (i + 1 >= argc) fatal("값이 없음: %s", a.c_str()); return std::string(argv[++i]); };
+        if (a == "--data") dir = next();
+        else if (a == "--keys") keys = next();          // "7000:space 8000:down ..."
+        else if (a == "--mouse") {                      // "7000:320,200,1 ..." 시각:x,y,단추(1 왼쪽, 2 오른쪽)
+            const std::string t = next();
+            unsigned long long ms;
+            int x, y, b, n;
+            for (const char* p = t.c_str(); sscanf(p, " %llu:%d,%d,%d%n", &ms, &x, &y, &b, &n) == 4; p += n) host.moves.push_back({ms, i16(x), i16(y), i16(b)});
+        }
+        else if (a == "--limit") host.limit = strtoull(next().c_str(), nullptr, 10);
+        else if (a == "--shots") host.out = next(), std::filesystem::create_directories(std::filesystem::u8path(host.out));
+        else if (a == "--every") host.every = strtoull(next().c_str(), nullptr, 10);
+        else if (a == "--mode") { auto m = next(); gMode = m == "verify" ? Mode::Verify : m == "original" ? Mode::Original : Mode::Native; }
+        else if (a == "--frames") { if (!(host.frames = fopen(next().c_str(), "wb"))) fatal("파일을 만들 수 없습니다"); }
+        else if (a == "--wav") { if (!(host.wav = fopen(next().c_str(), "wb"))) fatal("파일을 만들 수 없습니다"); fwrite("", 1, 1, host.wav), fseek(host.wav, 44, SEEK_SET); }
+        else if (a == "--time") startTime = u32(strtoul(next().c_str(), nullptr, 10));  // 난수 시드가 되는 시작 시각
+        else if (a == "--calls") gCountCalls = true;
+        else if (a == "--shard") sscanf(next().c_str(), "%d/%d", &gShard, &gShards);
+        else if (a == "--log") gLogChecks = true;
+        else if (a == "--only") gOnly = next();
+        else if (a == "--checks") gVerifyLimit = atoi(next().c_str());
+        else fatal("모르는 인자: %s", a.c_str());
+    }
+    for (size_t p = 0; p < keys.size();) {
+        size_t e = std::min(keys.find(' ', p), keys.size()), c = keys.find(':', p);
+        if (e > p) host.keys.push_back({strtoull(&keys[p], nullptr, 10), keyCode(keys.substr(c + 1, e - c - 1))});
+        p = e + 1;
+    }
+    std::string error;
+    if (!loadGame(dir, error)) fatal("%s", error.c_str());
+    if (startTime) M.startTime = startTime;
+    gHost = &host;
+    if (host.wav) host.audio = std::make_unique<Audio>();
+    const Mode mode = gMode;  // 비교 도중에 끝나면 gMode가 바뀐 채로 나온다
+    gTraceOn = mode == Mode::Verify;
+    addLibraryHooks(), addGameHooks();
+    gRunOriginal = runOriginal;
+    try {
+        if (gMode == Mode::Native) gameMain();
+        else runOriginal(0x0E84, 0x0047, nullptr, 0);
+    } catch (Quit&) {
+    }
+    host.finish();
+    printf("끝 %llums, 그림 %d장\n", (unsigned long long)M.us / 1000, host.shots);
+    for (auto& [addr, n] : gCallCounts) printf("call %05x %d\n", addr, n);
+    if (mode == Mode::Verify) reportCoverage();
+    return gMismatches ? 1 : 0;
+}
+
+// 모든 곡을 연주하며 OPL에 쓰는 값을 16비트씩 적는다. 틱의 끝은 0xFFFF. tools/re/music.py가 원본과 비교한다
+static int dumpMusic(const char* dir, const char* out, int ticks) {
+    std::string error;
+    if (!loadGame(dir, error)) fatal("%s", error.c_str());
+    FILE* f = fopen(out, "wb");
+    if (!f) fatal("파일을 만들 수 없습니다");
+    const auto& all = gFiles["SOUND.0"];
+    for (int i = 0; i < 25; i++) {
+        const u8* e = &all[size_t(i) * 6];
+        const u8* cmf = &all[rd16(e + 2) * 0xFFFFu + rd16(e)];
+        u8* at = M.mem + 0x60000;
+        memcpy(at, cmf, rd16(e + 4));
+        std::vector<u16> log;
+        Audio a;
+        a.log = &log;
+        a.song(at, -1), a.songVolume(70);
+        for (int t = 0; t < ticks; t++) log.push_back(0xFFFF), a.tick();
+        log.push_back(0xFFFF);
+        a.songStop();
+        const u32 n = u32(log.size());
+        fwrite(&n, 4, 1, f), fwrite(log.data(), 2, n, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    try {
+        if (argc == 5 && !strcmp(argv[1], "music")) return dumpMusic(argv[2], argv[3], atoi(argv[4]));
+        return run(argc, argv);
+    } catch (Fatal& e) {
+        fprintf(stderr, "%s\n", e.text.c_str());
+        return 3;
+    }
+}

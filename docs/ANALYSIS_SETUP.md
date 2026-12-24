@@ -7,10 +7,10 @@
 | 필요한 것 | 비고 |
 |---|---|
 | 원본 게임 | `private/ELCID/`에 둔다 |
-| Python 3.10 이상, `capstone`, `numpy`, `Pillow` | `pip install capstone numpy pillow` (`capstone`은 디스어셈블, 나머지는 리소스 추출에 필요) |
+| Python 3.10 이상, `capstone`, `unicorn`, `numpy`, `Pillow` | `pip install capstone unicorn numpy pillow` (`capstone`은 디스어셈블, `unicorn`은 원본 라이브러리 실행, 나머지는 리소스 추출에 필요) |
 | Ghidra 12.2, JDK 21 이상 | 확인한 조합은 Ghidra 12.2 + JDK 25 |
 | DOSBox-X 2026.12.01 | [릴리스](https://github.com/joncampbell123/dosbox-x/releases/tag/dosbox-x-v2026.12.01)의 `vsbuild-win64-portable.zip`을 `work/third_party/dosbox-x/app/`에 푼다. 다른 곳에 있으면 `DOSBOX_X`에 실행 파일 경로를 지정 |
-| ffmpeg | 녹화에서 그림을 뽑을 때만 필요 |
+| ffmpeg | 녹화를 이식판과 비교할 때 필요 |
 
 ## 원본 확인
 
@@ -53,6 +53,7 @@ python tools/ref/dosbox.py --scenario slot1   # 정해진 입력으로 녹화
 | 시나리오 | 내용 |
 |---|---|
 | `intro` | 타이틀 → 새 게임 → 인트로 |
+| `opening` | 새 게임 → 오프닝 전체 → 첫 필드 (약 9분) |
 | `slot1` | 1번 세이브 → 던전 이동 → 전투 진입 |
 | `slot2` | 2번 세이브 → 필드 이동과 맵 전환 |
 

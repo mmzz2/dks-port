@@ -9,6 +9,7 @@ WALK = " ".join(["down " * 7 + "left " * 6 + "up " * 6 + "right " * 6] * 2)
 
 SCENARIOS = {
     "intro": (60, START + "down space"),
+    "opening": (520, START + "down space " + ", , , , , space " * 180),  # 오프닝 전체. 3초마다 스페이스
     "slot1": (58, LOAD + "space , , , , down space , , , , " + WALK),       # 던전 -> 전투
     "slot2": (58, LOAD + "down space , , , , down space , , , , " + "up " * 30),  # 필드 이동, 맵 전환
 }
