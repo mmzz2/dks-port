@@ -1,5 +1,6 @@
 // 창 없이 가상 시간으로 돌리는 개발용 실행 파일. 입력 대본, 화면 저장, 원본과의 비교를 맡는다.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -23,6 +24,7 @@ struct ScriptHost : Host {
     int shots = 0;
     // 보인 화면마다 {시각 ms, 길이 ms, 6비트 RGB의 CRC-32, 그림 여부}. 80ms 넘게 멈춘 화면은 색 16개와 색 번호를 덧붙인다
     FILE* frames = nullptr;
+    bool framePixels = true;
     std::vector<u8> page, dac;
     u64 heldFrom = 0, seen = 0;
     bool glimpsed = false;
@@ -44,16 +46,21 @@ struct ScriptHost : Host {
     void flushFrame() {
         if (page.empty() || (seen == heldFrom && !glimpsed)) return;
         glimpsed = false;
-        static u32 table[256];
-        if (!table[1])
-            for (u32 i = 0; i < 256; i++) {
-                table[i] = i;
-                for (int k = 0; k < 8; k++) table[i] = table[i] >> 1 ^ (table[i] & 1 ? 0xEDB88320 : 0);
-            }
+        static u32 table[3][256];  // [k]는 바이트 하나를 넣고 0을 k개 더 넣은 값. 픽셀 하나(세 바이트)를 한 번에 계산한다
+        if (!table[0][1])
+            for (int t = 0; t < 3; t++)
+                for (u32 i = 0; i < 256; i++) {
+                    u32 c = t ? table[t - 1][i] : i;
+                    for (int k = 0; k < 8; k++) c = c >> 1 ^ (c & 1 ? 0xEDB88320 : 0);
+                    table[t][i] = c;
+                }
         u32 crc = ~0u;
-        for (u8 p : page)
-            for (int k = 0; k < 3; k++) crc = crc >> 8 ^ table[(crc ^ dac[p * 3 + k]) & 255];
-        const u32 head[4] = {u32(heldFrom / 1000), u32((seen - heldFrom) / 1000), ~crc, seen - heldFrom >= 80000};
+        for (u8 p : page) {
+            const u8* c = &dac[p * 3];
+            crc ^= u32(c[0] | c[1] << 8 | c[2] << 16);
+            crc = crc >> 24 ^ table[2][crc & 255] ^ table[1][crc >> 8 & 255] ^ table[0][crc >> 16 & 255];
+        }
+        const u32 head[4] = {u32(heldFrom / 1000), u32((seen - heldFrom) / 1000), ~crc, framePixels && seen - heldFrom >= 80000};
         fwrite(head, 4, 4, frames);
         if (head[3]) fwrite(dac.data(), 1, 48, frames), fwrite(page.data(), 1, page.size(), frames);
     }
@@ -121,11 +128,40 @@ static u16 keyCode(const std::string& s) {
     fatal("모르는 키: %s", s.c_str());
 }
 
+// 원본 함수나 이식한 함수를 지금의 모드에 맞게 부른다
+template <class R, class... A>
+static R call(R (*fn)(A...), u16 seg, u16 off, A... a) {
+    if (gMode == Mode::Native) return fn(a...);
+    const u16 w[] = {u16(a)...};
+    return R(runOriginal(seg, off, w, sizeof...(a)));
+}
+
+// 저장한 상태에서 전투 한 판만 돌린다. casts가 있으면 싸우지 않고 그 기술들을 차례로 쓴다
+static void battle(i16 n, i16 mode, const std::vector<std::array<int, 3>>& casts) {
+    if (casts.empty()) {
+        printf("전투 %d: 결과 %d\n", n, call(fight, 0x2334, 0x0541, n, mode));
+        return;
+    }
+    v::ftcheck = 1;
+    call(load_fight, 0x2334, 0x02E4, n);
+    for (auto [spell, who, target] : casts) {
+        for (int i = 0; i < 11; i++)  // 앞의 기술에 쓰러지거나 마력이 마르지 않게
+            for (int k = 0; k < 2; k++) v::sexs(i, k).cur = v::sexs(i, k).max;
+        if (call(moho_pp, 0x1F5A, 0x061E, i16(spell), i16(who), i16(target)) == 1)
+            call(hp_kill, 0x20CC, 0x0CF6, i16(who), i16(target), i16(i8(v::lunisex)), v::gcho, i16(i8(v::sobys)), i16(i8(v::killed)));
+    }
+}
+
 static int run(int argc, char** argv) {
     ScriptHost host;
     std::string dir = "private/ELCID", keys, save, state, saveOut;
     u32 startTime = 0;
     bool release = false;
+    int formation = -1, battleMode = 0;
+    std::vector<std::array<int, 3>> casts;
+    std::vector<std::pair<int, std::string>> pokes;
+    std::string dump;
+    std::vector<std::string> natives;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (i + 1 >= argc) fatal("값이 없음: %s", a.c_str()); return std::string(argv[++i]); };
@@ -143,6 +179,7 @@ static int run(int argc, char** argv) {
         else if (a == "--every") host.every = strtoull(next().c_str(), nullptr, 10);
         else if (a == "--mode") { auto m = next(); gMode = m == "verify" ? Mode::Verify : m == "original" ? Mode::Original : Mode::Native; }
         else if (a == "--frames") { if (!(host.frames = fopen(next().c_str(), "wb"))) fatal("파일을 만들 수 없습니다"); }
+        else if (a == "--no-pixels") host.framePixels = false;  // --frames에 그림은 빼고 CRC만
         else if (a == "--wav") { if (!(host.wav = fopen(next().c_str(), "wb"))) fatal("파일을 만들 수 없습니다"); fwrite("", 1, 1, host.wav), fseek(host.wav, 44, SEEK_SET); }
         else if (a == "--time") startTime = u32(strtoul(next().c_str(), nullptr, 10));  // 난수 시드가 되는 시작 시각
         else if (a == "--calls") gCountCalls = true;
@@ -155,6 +192,21 @@ static int run(int argc, char** argv) {
         else if (a == "--state-out") gStateAt = strtoull(next().c_str(), nullptr, 10) * 1000, gStateOut = next();  // 시각과 파일
         else if (a == "--save-out") saveOut = next();  // 끝났을 때의 LBR3
         else if (a == "--state") state = next();  // --state-out으로 저장한 데서 시작 (original과 verify만)
+        else if (a == "--battle") sscanf(next().c_str(), "%d,%d", &formation, &battleMode);  // 상태를 불러와 이 전투만 돌린다
+        else if (a == "--cast") {  // --battle의 편성에서 싸우는 대신 "기술,쓰는 사람,대상 ..."을 차례로 쓴다
+            const std::string t = next();
+            int s, w, g, n;
+            for (const char* p = t.c_str(); sscanf(p, " %d,%d,%d%n", &s, &w, &g, &n) == 3; p += n) casts.push_back({s, w, g});
+        }
+        else if (a == "--poke") {  // "b4c=000102" 상태를 불러온 뒤 데이터 세그먼트를 고친다
+            const std::string t = next();
+            const size_t e = t.find('=');
+            std::string b;
+            for (size_t p = e + 1; p + 1 < t.size(); p += 2) b += char(std::stoi(t.substr(p, 2), nullptr, 16));
+            pokes.push_back({std::stoi(t.substr(0, e), nullptr, 16), b});
+        }
+        else if (a == "--native") natives.push_back(next());
+        else if (a == "--dump") dump = next();  // 끝났을 때의 메모리(스택 빼고), 화면, 시각
         else if (a == "--checks") gVerifyLimit = atoi(next().c_str());
         else fatal("모르는 인자: %s", a.c_str());
     }
@@ -176,21 +228,32 @@ static int run(int argc, char** argv) {
     const Mode mode = gMode;  // 비교 도중에 끝나면 gMode가 바뀐 채로 나온다
     gTraceOn = mode == Mode::Verify;
     addLibraryHooks(), addGameHooks();
+    for (auto& n : natives) useNative(n);
     if (gSkipFight) addHook({0x2334, 0x0541, "fight", hook::Wrap<&fight>::call, false, hook::Wrap<&fight>::ret});
     if (!release) gRunOriginal = runUnported;
     try {
-        if (!state.empty() && gMode != Mode::Native) resumeOriginal(state);
+        if (formation >= 0) {
+            loadState(state);
+            M.inputPos = 0, M.mousePos = 0;  // 상태를 저장할 때와 입력 대본이 다르다
+            for (auto& [at, b] : pokes) memcpy(&ds<u8>(u16(at)), b.data(), b.size());
+            battle(i16(formation), i16(battleMode), casts);
+        } else if (!state.empty() && gMode != Mode::Native) resumeOriginal(state);
         else if (gMode == Mode::Native) gameMain();
         else runOriginal(0x0E84, 0x0047, nullptr, 0);
     } catch (Quit&) {
     }
     host.finish();
+    if (!dump.empty()) {
+        std::ofstream f(std::filesystem::u8path(dump), std::ios::binary);
+        auto put = [&](const void* p, size_t n) { f.write(static_cast<const char*>(p), std::streamsize(n)); };
+        put(M.mem, sizeof M.mem), put(M.vram, sizeof M.vram), put(M.dac, sizeof M.dac), put(&M.us, sizeof M.us);
+    }
     if (!saveOut.empty()) {
         const auto& d = gFiles["LBR3"];
         std::ofstream(std::filesystem::u8path(saveOut), std::ios::binary).write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size()));
     }
     printf("끝 %llums, 그림 %d장\n", (unsigned long long)M.us / 1000, host.shots);
-    if (release) printf("맵 %d, 단계 %d\n", v::opwt, v::progress);
+    if (release && formation < 0) printf("맵 %d, 단계 %d\n", v::opwt, v::progress);
     for (auto& [addr, n] : gCallCounts) printf("call %05x %d\n", addr, n);
     if (mode == Mode::Verify) reportCoverage();
     return gMismatches ? 1 : 0;

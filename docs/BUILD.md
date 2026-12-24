@@ -27,7 +27,7 @@ work/build/dks.exe --data private/ELCID
 - 세이브는 원본 폴더가 아니라 `%APPDATA%/dks-port/`에 쓴다. `--save`로 바꿀 수 있다. 처음에는 원본 폴더의 `LBR3`에 든 세이브가 보인다.
 - 키: 방향키, Space(확인), Esc(취소), F11(전체 화면). 마우스는 왼쪽이 확인, 오른쪽이 취소다.
 - 필드에서는 T가 말 걸기, D가 살펴보기다. Space로 여는 메뉴에도 같은 항목이 있다.
-- 전투는 아직 옮기지 않았다. 싸움이 시작되면 이긴 것으로 하고 넘어간다.
+- 전투의 명령은 방향키로 옮겨 Space로 고른다. Esc는 방어다. 대상을 고를 때 Enter로 적과 아군을 바꾸고, 자동 전투는 아무 키나 누르면 멈춘다.
 
 게임패드(PC와 안드로이드, 연결하면 바로 쓴다):
 
@@ -38,6 +38,7 @@ work/build/dks.exe --data private/ELCID
 | 오른쪽 단추(Xbox B), Back | 취소 |
 | 왼쪽 단추(Xbox X) | 말 걸기 |
 | 위쪽 단추(Xbox Y) | 살펴보기 |
+| 어깨 단추(L1, R1) | 전투에서 대상을 고를 때 적과 아군 바꾸기 |
 
 이름이 아니라 위치로 정해서, 닌텐도식 배치에서는 아래쪽에 있는 B가 확인이다.
 
@@ -67,10 +68,11 @@ python tools/android.py personal --install   개인판을 만들어 연결된 �
 | 명령 | 확인하는 것 | 시간 |
 |---|---|---|
 | `python tools/verify.py` | 옮긴 함수를 원본 기계어와 같은 상태에서 실행해 메모리, 화면, 팔레트, 지연, 소리 호출, 반환값을 비교 (오프닝, 이어 하기) | 25초 |
-| `python tools/verify_field.py` | 같은 비교를 필드, 메뉴, 상점, 물건, 배, 이야기에서. 저장하고 불러오기도 확인. `--full`은 195가지 전부(1분 반), `--release`는 배포판 조건으로 끝까지 도는지(30초) | 1분 |
+| `python tools/verify_field.py` | 같은 비교를 필드, 메뉴, 상점, 물건, 배, 이야기에서. 저장하고 불러오기도 확인. `--full`은 216가지 전부(2분 남짓), `--release`는 배포판 조건으로 끝까지 도는지(30초) | 1분 |
+| `python tools/verify_battle.py` | 전투 한 판을 원본 코드와 이식판에서 따로 끝까지 돌려 모든 화면과 시각, 마지막 메모리를 비교. `--full`은 384가지 전부(5~7분), `--deep`은 함수마다 비교 | 1분 |
 | `python tools/ref/compare.py opening`, `... slot2` | 멈춘 화면이 DOSBox-X 녹화와 모든 픽셀이 같은지 | 30초, 10초 |
 | `python tools/re/music.py` | 25곡에서 OPL2에 쓰는 값과 시점이 원본 드라이버와 같은지 | 5초 |
-| `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체와 필드 상황 13가지의 화면, 음악이 PC와 바이트 단위로 같은지 | 45초 |
+| `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체와 필드와 전투 상황 16가지의 화면, 음악이 PC와 바이트 단위로 같은지 | 45초 |
 | `python tools/assets/check.py` | 데이터 파일이 [FORMATS.md](FORMATS.md)와 맞는지 | 몇 초 |
 | `python tools/re/manifest.py` | 원본 폴더가 바뀌지 않았는지 | 몇 초 |
 
@@ -80,9 +82,9 @@ python tools/android.py personal --install   개인판을 만들어 연결된 �
 
 1. [game.h](../src/game/game.h)에 원본 이름으로 선언하고 `python tools/re/hooks.py`로 비교용 연결 코드를 다시 만든다. 이야기 함수라면 `python tools/re/stories.py`로 함수 표도 다시 만든다.
 2. 아직 옮기지 않은 함수는 `unported("이름", 세그먼트, 오프셋, {인자})`로 부른다. 개발용 실행 파일에서는 원본 코드가 대신 돌고, `dks.exe`에서는 안내를 띄우고 끝난다.
-3. `verify.py`와 `verify_field.py`를 돌린다. "불리지 않음"에 나온 함수는 비교되지 않은 것이므로 그 함수를 지나는 입력 대본을 추가한다.
+3. `verify.py`, `verify_field.py`, `verify_battle.py`를 돌린다. "불리지 않음"에 나온 함수는 비교되지 않은 것이므로 그 함수를 지나는 입력 대본을 추가한다.
 
-두 검사는 양쪽이 같은 호환 계층을 쓰므로 호환 계층의 오류는 찾지 못한다. 그 부분은 `compare.py`와 `music.py`가 맡는다.
+이 검사들은 양쪽이 같은 호환 계층을 쓰므로 호환 계층의 오류는 찾지 못한다. 그 부분은 `compare.py`와 `music.py`가 맡는다.
 
 ## 외부 라이브러리
 

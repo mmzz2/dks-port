@@ -36,6 +36,7 @@ public:
                     case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_BACK: push(cancel, false); break;
                     case SDL_GAMEPAD_BUTTON_WEST: push(u16(0x1474), false); break;   // T: 말 걸기
                     case SDL_GAMEPAD_BUTTON_NORTH: push(u16(0x2064), false); break;  // D: 살펴보기
+                    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: push(u16(0x1C0D), false); break;  // Enter: 전투에서 대상의 편 바꾸기
                     default: break;
                 }
                 break;

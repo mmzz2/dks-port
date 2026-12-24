@@ -8,11 +8,9 @@
 static void put(i16 x, i16 y, int id, i16 flip = 0) { p_imag(x, y, v::mohg[id], v::mohk[id], flip); }
 
 // 마법 한 번의 연출을 고른다. kind가 방식, all이 1이면 상대 전체가 대상이다
-void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 ground, u8 speed, i8 tint, u8* saveTo, i16 voice1, i16 voice2) {
+void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 ground, u8 speed, i8 tint, u8* save, i16 voice1, i16 voice2) {
     if (kind == 0) return;
     const int id = 5;
-    // saveTo는 bigptr0 안을 가리킨다. 옮기지 않은 함수에 넘길 때 원거리 포인터가 필요하다
-    const FP save = v::bigptr0 + int(saveTo - v::bigptr0.p());
     const i16 ms = u8(speed / u16(v::sdaly));
     int side = target < 5 ? 1 : 0, front = 0;  // side: 0 적을 향해 왼쪽으로, 1 아군을 향해 오른쪽으로
     const Point from = v::fitxy[who], to = v::fitxy[target];
@@ -98,7 +96,7 @@ void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 
         }
         case 6:
             y1 = style == 0 ? 0 : i16((v::mohg[7][0] + 1) / 2 + gy);
-            unported("s_sada", 0x26AC, 0x0E8E, {y1, id, save, side, tint, 1, target, all, voice2});
+            s_sada(y1, id, save, i8(side), tint, 1, target, all, voice2);
             break;
         case 7: two_page(id, p6, target, all, i8(side), save, ms, tint, voice2); break;
         case 8: {  // 제자리에서 세 장을 되풀이
@@ -111,7 +109,7 @@ void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 
         case 9:
             if (style == 0) x2 = i16(side ? 639 - (w + 1) : 0), y2 = i16(125 - (h + 1) / 2);
             else if (style == 1 || style == 2) x2 = i16(side * 320 + 160 - (w + 1) / 2), y2 = i16(style == 1 ? 0 : 250 - (h + 1));
-            unported("puto_di", 0x26AC, 0x2032, {x2, y2, id, side, p6, style, ms, voice2});
+            puto_di(x2, y2, id, i8(side), p6, style, ms, voice2);
             break;
         case 10: {  // 끝까지 늘어놓았다가 차례로 지우기
             const int beside = from.x - (w + 1) * (1 - side) + fromW * side;
@@ -130,9 +128,9 @@ void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 
         }
         case 11:
             vocpop(voice2);
-            unported("moho_up5", 0x26AC, 0x0672, {x2 - (w + 1) / 2, y2 - (h + 1) / 2 + toH / 2, id + 1, id, save});
+            moho_up5(i16(x2 - (w + 1) / 2), i16(y2 - (h + 1) / 2 + toH / 2), id + 1, id, save);
             break;
-        case 12: unported("hearteyes", 0x26AC, 0x265B, {who, target, voice2}); break;
+        case 12: hearteyes(who, target, voice2); break;
     }
     if (ground > 0 && ground < 5) no_pimage(gx, gy, v::mohg[7]);
     if (tint) colorl(16, 100, 0);
@@ -477,4 +475,109 @@ void two_page(i8 id, i8 times, i8 target, i8 all, i8 side, u8* save, i16 ms, i8 
     pagecopy(0, 0, 0, 1);
     msetactivepage(0);
     setvisualpage(0);
+}
+
+// 위에서 내려오는 기둥이 대상마다 떨어진다. inFront가 1이면 닿을 때 번쩍인다
+void s_sada(i16 y, i8 id, u8* save, i8 side, i8 tint, i8 inFront, i8 target, i8 all, i16 voice) {
+    const u8* img = v::mohg[id];
+    const int w = img[0], h = rd16(img + 2), size = (h + 1) * ((w + 1) / 8) * 4 + 6, step = (h + 1) / 10, steps = 250 / step + 1;
+    int first = side == 1 ? 0 : 5, last = side == 1 ? 5 : 11;
+    if (!all) first = target, last = target + 1;
+    i16 x[6], land[6];
+    vocpop(voice);
+    if (tint) colors_s(tint), colorp(16, 70, 0, 8);
+    for (int i = first; i < last; i++) {
+        if (!v::sexs(i, 0).cur) continue;
+        const int k = i - first;
+        x[k] = i16(i16(rd16(v::ftr[i])) / 2 * inFront + v::fitxy[i].x - (w + 1) / 2);
+        land[k] = i16(u16(v::fitxy[i].y - y + 1) / step + 1);
+        cgetimage(x[k], y, i16(x[k] + w), i16(y + h), save + u16(k * size));
+    }
+    for (int n = 0; n <= steps; n++)
+        for (int page = 0; page < 2; page++) {
+            msetactivepage(v::page - page);
+            for (int i = first; i < last; i++) {
+                if (!v::sexs(i, 0).cur) continue;
+                const int k = i - first;
+                const Point p = v::fitxy[i];
+                if (n <= land[k] && n < steps) newputo(x[k], y, v::mohg[id + page], v::mohk[id + page], i16(n * step + step));
+                if (n == land[k] && inFront == 1 && page == 1) putmark(p.x, p.y, v::mkfr[i], 15);
+                if (n == steps) {
+                    cputimage(x[k], y, save + u16(k * size), COPY_PUT);
+                    if (inFront == 1) fimg_1(p.x, p.y, 0, 0, i8(i), 0);
+                }
+            }
+            setvisualpage(v::page - page);
+        }
+    if (tint) colorp(16, 100, 0, 8);
+}
+
+// 발밑(base)에서 id가 위로 쌓여 올라간다
+void moho_up5(i16 x, i16 y, u8 id, u8 base, u8* save) {
+    const u8 *b = v::mohg[base], *p = v::mohg[id];
+    const i16 px = i16(b[0] / 2 + x - p[0] / 2), top = i16(y - b[2] / 2);
+    const int step = p[2] / 2, n = (top - 1) / step;
+    cgetimage(x, y, i16(x + rd16(b)), i16(y + b[2]), save + 4000);
+    put(x, y, base);
+    for (int i = 0; i < n; i++) {
+        put(px, i16(top - i * step), id);
+        const int wait = i < 15 ? std::max(0, 200 - step * 15 - i) : n - i;
+        if (wait > 0) delay(u16(v::mdaly * wait));
+    }
+    for (int i = 0; i < n; i++) {
+        const i16 py = i16(top - i * step);
+        msetactivepage(v::page);
+        cgetimage(px, py, i16(px + rd16(p)), i16(py + p[2]), save);
+        msetactivepage(1 - v::page);
+        cputimage(px, py, save, COPY_PUT);
+    }
+    cputimage(x, y, save + 4000, COPY_PUT);
+}
+
+// 큰 그림을 한쪽부터 드러낸다. dir 0 옆으로, 1 아래로, 2 위로. mode 1이면 한 번에 보이고 인물을 위에 다시 그린다
+void puto_di(i16 x, i16 y, i8 id, i8 side, i8 mode, i8 dir, i16 ms, i16 voice) {
+    ms = i16(ms * v::mdaly);
+    const int size = rd16(v::mohg[id] + (dir ? 2 : 0)) + 1, part = size / 5 + 1;
+    if (dir == 0) side == 0 ? v::toxs = i16(size + x) : v::toxz = x;
+    else if (dir == 1) v::toyz = y;
+    else if (dir == 2) v::toys = i16(y + size);
+    vocpop(voice);
+    if (mode == 0) {
+        for (int i = 0; i < 6; i++) {
+            if (dir == 0) side == 0 ? v::toxs -= i16(part) : v::toxz += i16(part);
+            else if (dir == 1) v::toyz += i16(part);
+            else if (dir == 2) v::toys -= i16(part);
+            put(x, y, id);
+            delay(ms);
+        }
+    } else if (mode == 1) {
+        v::toxs = 0, v::toys = 0, v::toxz = 639, v::toyz = 349;
+        setvisualpage(v::page);
+        put(x, y, id);
+        for (i16 i = side ? 0 : 5; i < (side ? 5 : 11); i++) {
+            if (!(i < 5 ? v::sexs(i, 0).max : v::sexs(i, 0).cur)) continue;
+            if (i < 5) fp_fimg(i, 0, 0);
+            else fimg_1(v::fitxy[i].x, v::fitxy[i].y, 0, 0, i8(i), 0);
+        }
+        setvisualpage(1 - v::page);
+        delay(ms);
+    }
+    setvisualpage(v::page);
+    pagecopy(0, 0, 0, 1);
+    setvisualpage(1 - v::page);
+    v::toxs = 0, v::toxz = 639, v::toys = 0, v::toyz = 349;
+}
+
+// 상대의 능력을 들여다본다
+void hearteyes(i16 who, i16 target, i16 voice) {
+    vocpop(voice);
+    setvisualpage(1);
+    msetactivepage(0);
+    setfillstyle(1, 0);
+    bar(0, 0, 639, 349);
+    printsex(320, 30, target);
+    for (i16 i : {who, target}) fimg_1(v::fitxy[i].x, v::fitxy[i].y, 0, 0, i8(i), 0);
+    setvisualpage(0);
+    dlkey(20);
+    pagecopy(0, 0, 0, 1);
 }

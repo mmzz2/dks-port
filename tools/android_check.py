@@ -16,7 +16,8 @@ from pathlib import Path
 import verify_field as field
 from verify import SCRIPTS
 
-FIELD = ["walk_10", "walk_43", "menu_14", "menu_45", "shop1_48", "shop4_126", "item_memory", "boat_2", "dead_58", "story_01_story_0", "story_15_fgtft", "story_25_mfkgo2", "story_44_newfrd"]
+FIELD = ["walk_10", "walk_43", "menu_14", "menu_45", "shop1_48", "shop4_126", "item_memory", "boat_2", "dead_58", "story_01_story_0", "story_15_fgtft", "story_25_mfkgo2", "story_44_newfrd",
+         "battle_15_fgtft", "battle_35_sonik_3", "battle_44_newfrd"]
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path(os.environ.get("ANDROID_HOME", ""))
@@ -51,7 +52,7 @@ def main():
     have = adb("shell", "getprop", "ro.product.cpu.abilist").strip().split(",")
     abis = [x for x in ("arm64-v8a", "x86_64") if x in have]
     keys, limit = SCRIPTS["opening"]
-    field.field_jobs(), field.item_jobs(), field.world_jobs(), field.story_jobs()
+    field.field_jobs(), field.item_jobs(), field.world_jobs(), field.story_jobs(), field.battle_jobs()
     jobs = {j["name"]: j for j in field.JOBS if j["name"] in FIELD}
     if len(jobs) != len(FIELD):
         sys.exit(f"없는 상황: {set(FIELD) - set(jobs)}")
@@ -61,7 +62,7 @@ def main():
     def pc(kind):
         out = ROOT / "work" / f"check-{kind}.bin"
         exe = str(ROOT / "work/build/dks_dev.exe")
-        cmd = [exe, "--lbr3", str(field.OUT / f"{kind}.lbr3"), "--release", "--nofight", "--keys", jobs[kind]["keys"], "--limit", str(jobs[kind]["until"]), "--frames", str(out)] if kind in jobs else [
+        cmd = [exe, "--lbr3", str(field.OUT / f"{kind}.lbr3"), "--release", *jobs[kind]["args"], "--keys", jobs[kind]["keys"], "--limit", str(jobs[kind]["until"]), "--frames", str(out)] if kind in jobs else [
             exe, "--keys", keys, "--limit", str(limit), "--frames", str(out)] if kind == "frames" else [exe, "music", "private/ELCID", str(out), "30000"]
         subprocess.run(cmd, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         digest = hashlib.sha256(out.read_bytes()).hexdigest()
@@ -70,7 +71,7 @@ def main():
 
     def device(abi, kind):
         out = f"{REMOTE}/{kind}-{abi}"
-        run = (f"--data ELCID --lbr3 {kind}.lbr3 --release --nofight --keys '{jobs[kind]['keys']}' --limit {jobs[kind]['until']} --frames {out}") if kind in jobs else f"--data ELCID --keys '{keys}' --limit {limit} --frames {out}" if kind == "frames" else f"music ELCID {out} 30000"
+        run = (f"--data ELCID --lbr3 {kind}.lbr3 --release {' '.join(jobs[kind]['args'])} --keys '{jobs[kind]['keys']}' --limit {jobs[kind]['until']} --frames {out}") if kind in jobs else f"--data ELCID --keys '{keys}' --limit {limit} --frames {out}" if kind == "frames" else f"music ELCID {out} 30000"
         return adb("shell", f"cd {REMOTE} && ./dev-{abi} {run} >/dev/null && sha256sum {out}").split()[0]
 
     with ThreadPoolExecutor(6) as pool:

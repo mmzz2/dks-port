@@ -33,6 +33,11 @@ void addHook(const Hook& h) {
     hooks.push_back(h), calls.push_back(0), checked.push_back(0), bad.push_back(0);
 }
 
+void useNative(const std::string& name) {
+    for (Hook& h : hooks)
+        if (h.name == name) h.game = false;
+}
+
 // ── 메모리 ──
 static u32 lin(u16 s, u16 o) { return (u32(s) << 4) + o; }
 static u8 rb(u16 s, u16 o) {
@@ -392,6 +397,10 @@ static void run(u16 stopSp) {
     for (;;) {
         segOver = -1;
         int rep = 0;
+        if (cpu.ip == 0x0B5E && cpu.s[CS] == 0x0B90 + LOAD_SEG) delay(100);  // _gameover의 끝. 원본은 여기서 영원히 맴돈다
+        static u64 since, steps;
+        if (M.us != since) since = M.us, steps = 0;
+        else if (++steps > 50'000'000) fatal("원본이 끝나지 않는 반복에 빠짐 (%04x:%04x)", cpu.s[CS] - LOAD_SEG, cpu.ip);
         u8 op;
         for (;;) {
             op = fb();
@@ -604,10 +613,13 @@ u32 runOriginal(u16 seg, u16 off, const u16* words, int n) { return callOriginal
 // 일부만 옮긴 함수가 나머지를 원본에 맡길 때 다시 자기에게 돌아오지 않도록 첫머리의 연결을 건너뛴다
 u32 runUnported(u16 seg, u16 off, const u16* words, int n) { return callOriginal(seg, off, words, n, false); }
 
-void resumeOriginal(const std::string& path) {
+void loadState(const std::string& path) {
     FILE* f = fopen(path.c_str(), "rb");
     if (!f || fread(&M, sizeof M, 1, f) != 1 || fread(&cpu, sizeof cpu, 1, f) != 1 || fgetc(f) != EOF) fatal("상태를 읽을 수 없습니다: %s", path.c_str());
     fclose(f);
+}
+void resumeOriginal(const std::string& path) {
+    loadState(path);
     if (!maybeHook()) run(0xFFF0);
 }
 

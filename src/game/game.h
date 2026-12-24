@@ -203,6 +203,32 @@ void updance();
 i16 gtodream();
 extern bool gSkipFight;
 i16 fight(i16 n, i16 mode);
+i16 fight_pop();
+void fp_fimg(i16 who, i8 pose, i16 flip);
+void mok2(i16 x, i16 y, i16 who);
+void opsup_s(i16 who);
+void opsup();
+void overrun(i16 who);
+void ophaha(i16 who, i16 wait);
+void opspimg();
+void sexsdelete(i16 who);
+i16 sexsop();
+void endknchi();
+void knkngi(i16 who);
+extern i16 battleNo;  // 지금 전투의 편성 번호
+// 전투 판정 (MFKAI)
+i16 succss_p(i16 who);
+i16 times();
+i16 sai(i16 first, i16 last, i16 unused);
+i16 gpai(i16 who, i16 kind, i16 cures);
+u16 fightai(i16 who);
+i16 ft_ai(i8 who, i8 type);
+void hp_kill(i16 who, i16 target, i16 kind, i16 nature, i16 all, i16 what);
+void endnopops(i16 enemies, const u8* marked);
+i16 who_p(i16 backX, i16 backY, i16 n);
+void opmoster(i16 n, FP dst);
+void jokan(i16 who);
+void jokn_1(i16 back, i16 who);
 i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 what);
 // 메뉴와 저장
 void hwpmak();
@@ -259,6 +285,10 @@ void upto(i16 x, i16 y, i8 id, i8 dir, i8 rows, u8* save, i16 gap, i16 ms, i16 v
 void soudoa();
 void sojron(u8* img, u8* img2, u8* mask, u8* mask2, u8* save, i16 x, i16 y, i16 dir, u8 steps, i16 gap, i8 count, i8 flip, i8 flash, i16 ms, i8 quick, i8 keep, i8 back, i16 voice);
 void sp_mov(i16 x1, i16 y1, i16 x2, i16 y2, i16 ms, i16 flip, u8* img, u8* mask, u8* save, i16 voice);
+void s_sada(i16 y, i8 id, u8* save, i8 side, i8 tint, i8 inFront, i8 target, i8 all, i16 voice);
+void moho_up5(i16 x, i16 y, u8 id, u8 base, u8* save);
+void puto_di(i16 x, i16 y, i8 id, i8 side, i8 mode, i8 dir, i16 ms, i16 voice);
+void hearteyes(i16 who, i16 target, i16 voice);
 void two_page(i8 id, i8 times, i8 target, i8 all, i8 side, u8* save, i16 ms, i8 tint, i16 voice);
 
 // 아직 옮기지 않은 함수. 개발 빌드는 원본 코드를 대신 실행하고, 배포 빌드는 알리고 멈춘다.

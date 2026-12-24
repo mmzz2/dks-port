@@ -42,6 +42,7 @@ void newputo(i16 x, i16 y, const u8* img, const u8* mask, i16 rows) {
 
 // 마스크가 0인 곳을 한 색으로 칠한다
 void putmark(i16 x, i16 y, const u8* mask, i16 color) {
+    if (x % 8 < 0) return;  // 원본은 왼쪽으로 벗어나면 비트 이동이 넘쳐 아무것도 그리지 않는다
     int full = mask[0], n = full;
     if (x + n * 8 > v::toxz) n = u8(n - (x + n * 8 - v::toxz) / 8);
     // 잘리면 줄 간격도 함께 줄어드는 것이 원본 동작이다

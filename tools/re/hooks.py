@@ -7,7 +7,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import tds  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_ORIGINAL = {"callGame", "fight", "gameMain", "openLump", "unported", "speedtest"}  # speedtest는 일부러 다르게 만들었다
+NOT_ORIGINAL = {"callGame", "gameMain", "openLump", "unported", "speedtest"}  # speedtest는 일부러 다르게 만들었다
+NO_RETURN = {"sexsop"}  # 원본이 반환값을 정하지 않는 때가 있어 반환값은 비교하지 않는다
 
 
 def main():
@@ -20,7 +21,10 @@ def main():
         if n in NOT_ORIGINAL:
             continue
         seg, off = addr["_" + n]
-        out.append(f"    HOOK(0x{seg:04X}, 0x{off:04X}, {n}, true);")
+        if n in NO_RETURN:
+            out.append(f'    addHook({{0x{seg:04X}, 0x{off:04X}, "{n}", hook::Wrap<&{n}>::call, true, 0}});')
+        else:
+            out.append(f"    HOOK(0x{seg:04X}, 0x{off:04X}, {n}, true);")
     (ROOT / "src/game/hooks.cpp").write_text("\n".join(out) + "\n}\n", "utf-8", newline="\n")
     print(len(out) - 5, "함수")
 

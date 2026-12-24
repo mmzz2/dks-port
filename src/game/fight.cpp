@@ -100,8 +100,10 @@ void open_ft(i16 enemies) {
     tcFclose(pics), tcFclose(masks);
 }
 
+i16 battleNo;
 // 전투 화면을 차린다. n은 LBR1의 편성 번호
 void load_fight(i16 n) {
+    battleNo = n;
     v::toxs = 0, v::toys = 0, v::toxz = 639, v::toyz = 349;
     i16 background = ftpopsexe(n);
     for (int i = 0; i < 6; i++) {
@@ -273,12 +275,12 @@ i16 moho_pp(i16 n, i16 who, i16 target) {
     if (sealed) talkpops(v::fitxy[who].x, v::fitxy[who].y - 20, 5, 0, save, 800);
     if (m.kind == 3) {  // 변신
         colors_s(2);
-        unported("jokan", 0x291E, 0x131F, {who});
-        unported("opmoster", 0x0C52, 0x1436, {m.cost[5], ally ? v::bigptr1 : v::bigptr2 + 0x39DE});
+        jokan(who);
+        opmoster(m.cost[5], ally ? v::bigptr1 : v::bigptr2 + 0x39DE);
         if (ally && target < 5) target = 5;
         else if (!ally && target > 4) target = 0;
         colorl(16, 180, 0);
-        unported("jokn_1", 0x291E, 0x1412, {0, who});
+        jokn_1(0, who);
         colorl(16, 100, 0);
     }
     if (m.kindOf && !sealed)
@@ -293,7 +295,7 @@ i16 moho_pp(i16 n, i16 who, i16 target) {
     }
     colorl(16, 100, 0);
     if (m.kind == 3) {
-        unported("jokn_1", 0x291E, 0x1412, {1, who});
+        jokn_1(1, who);
         open_ft(ally ? 0 : 1);
         pagecopy(0, 0, 0, 1 - v::page);
     }
@@ -439,38 +441,46 @@ void sport_1(i16 who, i16 target, i16 style) {
     if (changed) small = 0;
 }
 
-// 공격이나 마법, 물건의 효과를 target에게 적용한다. hp는 체력의 변화, effect는 what이 고르는 능력이나 상태의 변화다.
-// 이로운 효과만 옮겼다. 공격(hp나 effect가 음수)과 전투 화면을 고치는 것은 4단계에서 옮긴다
-i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 what) {
-    u8* o = v::OP(target);
-    Stat& life = v::sexs(target, 0);
-    if (hp < 0 || effect < 0 || what == 23 || (what == 20 && v::ftcheck == 1)) return unported("killai", 0x20CC, 0x1136, {who, target, hp, effect, kind, nature, what});
-    v::gcho = 0;
-    tcSrand(u16(tcTime()));
-    if (hp > 0 && kind < 4) hp += i16(u16(v::sexs(who, 7).cur) >> 3);
-    if (hp > 0 && (life.cur || (what == 17 && effect > 0))) hp = sexscc(target, 0, hp);
-    if (what < 8) {
-        if (effect) sexscc(target, what, effect);
-    } else if (what == 8) {
-        if (effect) {
-            o[2] += u8(effect);
-            if (o[2] > 100) o[2] = 100;
-            if (o[2] > 80) o[16] = 1;
-        }
-    } else if (what < 16) {  // 상태를 푼다. effect가 0이면 원본대로 거꾸로 건다
-        o[what + 3] = effect ? 0 : 1;
-        if (what == 11) sexscc(target, 4, i16(effect * 8));
-    } else if (what == 16) o[19] = effect ? 0 : 1;
-    else if (what == 17) {
-        for (int k = 2; k < 8; k++) {
-            i16& s = v::sexs(target, k).cur;
-            s = s > 0 && s + effect >= 0 ? i16(s + effect) : i16(0);
-        }
-    } else if (what == 18) {
-        if (effect) o[19] = 2;
-        else if (o[19] == 2) o[19] = 0;
-    } else if (what == 19) o[3] = effect ? 0 : 1;
-    else if (what == 20 && effect && life.cur <= 0) life.cur = i16(u16(life.max) / 3);
-    if (effect > 1) ss123(v::fitxy[target].x + (target < 5 ? -30 : 30), v::fitxy[target].y + 30, u16(effect), 1, 11, 4, 2);
-    return hp;
+// 변신할 모습(MOSTER n)을 dst에 읽는다. 그림은 puter[0], 마스크는 puter[1]
+void opmoster(i16 n, FP dst) {
+    for (int i = 0; i < 2; i++) {
+        FP f = tcFopen(i ? "moster.1" : "moster.0", "rb");
+        tcFseek(f, i16(n * 6), 0);
+        const u16 lo = u16(tcGetw(f)), hi = u16(tcGetw(f)), size = u16(tcGetw(f));
+        tcFseek(f, i32(hi * 0xFFFFu + lo), 0);
+        tcFread(dst, 1, size, f);
+        v::puter[i] = dst;
+        dst = dst + size;
+        tcFclose(f);
+    }
+}
+
+// 변신하는 쪽을 모두 지운다
+void jokan(i16 who) {
+    for (int page = 1; page >= 0; page--) {
+        msetactivepage(i8(page));
+        if (who < 5) {
+            for (int i = 0; i < 5; i++)
+                if (v::sexs(i, 0).max) putimage(v::fitxy[i].x, v::fitxy[i].y - 7, backup(i), COPY_PUT);
+        } else
+            for (int i = 5; i < 11; i++)
+                if (v::sexs(i, 0).cur) putimage(v::fitxy[i].x, v::fitxy[i].y, v::bigptr4 + v::motsize[i - 5], COPY_PUT);
+        setvisualpage(page);
+    }
+}
+
+// 변신한 모습을 그리거나(back 0) 지운다(1). 지울 배경은 그림이 있던 자리에 둔다
+void jokn_1(i16 back, i16 who) {
+    const int w = back ? rd16(v::puter[0]) : v::puter[1][0] * 8, h = back ? v::puter[0][2] : v::puter[1][1];
+    const i16 x = i16((who > 4 ? 160 : 480) - w / 2), y = i16(120 - h / 2);
+    if (!back) {
+        p_imag(x, y, v::puter[0], v::puter[1], who <= 4);
+        msetactivepage(v::page);
+        getimage(x, y, i16(x + w), i16(y + h), v::puter[0]);
+        msetactivepage(1 - v::page);
+    } else {
+        msetactivepage(0);
+        putimage(x, y, v::puter[0], COPY_PUT);
+    }
+    pagecopy(0, 0, 0, 0);
 }

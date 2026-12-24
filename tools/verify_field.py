@@ -28,6 +28,8 @@ GAME, OUT = ROOT / "private/ELCID", ROOT / "work/verify_field"
 BOOT = ("7000:space 9000:down 9300:space 10500:down 10800:space 12500:down 12800:space 17000:down 17300:space 25000:space "
         "41000:down 41200:down 41500:space 43500:space 45000:down 45500:space")
 START = 48000
+BATTLES = ("03_iki_1 04_iki_2 07_lato 09_gtofare 15_fgtft 18_updance 19_updance 20_updance 21_updance 22_updance 25_mfkgo2 26_holykng 28_mdragon_0 "
+           "35_sonik_3 37_bigft_0 38_bigft_1 43_anglhs 44_newfrd 44_endlove 45_endft 46_endlove").split()  # 전투가 나오는 이야기
 MAP, PROGRESS, BOAT, BAG, TOWNS, DEVICES, PARTY, STATE = 0x8B8, 0x8B9, 0x8BA, 0xD5E, 0x404, 0x716, 0x910, 0xB4C  # 데이터 세그먼트 주소
 
 
@@ -226,6 +228,17 @@ def story_jobs():
         story(f"{p}_endlove", 0xB0, p, 700, "", 200000)
 
 
+def battle_jobs():
+    """전투가 나오는 이야기를 건너뛰지 않고 정말 싸운다. 아군은 강하게 해 둔다"""
+    strong = {PARTY + 0x34 * i + 4 * k: struct.pack("<2h", *[9000 if k < 2 else 900] * 2) for i in range(5) for k in range(8)}
+    fight = ["space"] * 14 + ["down", "space", "down", "space", "esc"]  # 커서는 공격에 놓여 있어 Space만 눌러도 싸운다
+    for j in [j for j in JOBS if j["name"].startswith("story_") and j["name"][6:] in BATTLES]:
+        save = dict(j["save"], pokes={**j["save"]["pokes"], **strong})
+        first = [k for k in j["keys"].split() if k.endswith((":up", ":down")) and 48000 <= int(k.split(":")[0]) < 48500]
+        keys = " ".join([BOOT, *first, *(f"{t}:{fight[i % len(fight)]}" for i, t in enumerate(range(48500, j["until"], 400)))])
+        JOBS.append(dict(j, name="battle_" + j["name"][6:], keys=keys, args=[], save=save))
+
+
 def command(job, mode, extra=()):
     f = OUT / (job["name"] + ".lbr3")
     saves.make(f, job["slot"], **{k: dict(v) if k == "pokes" else v for k, v in job["save"].items()})
@@ -269,11 +282,11 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
-    field_jobs(), item_jobs(), world_jobs(), story_jobs()
+    field_jobs(), item_jobs(), world_jobs(), story_jobs(), battle_jobs()
     jobs = [j for j in JOBS if not a.names or j["name"].startswith(tuple(a.names))]
     if not (a.full or a.release or a.names):  # 종류마다 몇 개씩만
         count = {}
-        few = {"walk": 4, "menu": 8, "shop1": 1, "shop2": 1, "shop3": 1, "shop4": 1, "shop5": 1, "chest": 1, "device": 3, "item": 7, "boat": 2, "edge": 2, "dead": 1}
+        few = {"walk": 4, "menu": 8, "shop1": 1, "shop2": 1, "shop3": 1, "shop4": 1, "shop5": 1, "chest": 1, "device": 3, "item": 7, "boat": 2, "edge": 2, "dead": 1, "battle": 2}
         keep = []
         for j in sorted(jobs, key=lambda j: random.Random(j["name"]).random()):
             kind = j["name"].split("_")[0]
