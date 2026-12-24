@@ -27,11 +27,17 @@ struct Hook {
 void addHook(const Hook& h);
 u32 runOriginal(u16 seg, u16 off, const u16* words, int n);  // 인자 워드를 넣고 원본 함수를 실행
 
+u32 runUnported(u16 seg, u16 off, const u16* words, int n);
+
 enum class Mode { Native, Original, Verify };
 extern Mode gMode;
 extern std::string gOnly;   // 비어 있지 않으면 이 함수만 비교
 extern int gVerifyLimit, gMismatches;
 extern int gShard, gShards;  // 번호를 gShards로 나눈 나머지가 gShard인 함수만 비교
+extern u64 gVerifyFrom;     // 이 시각(가상 마이크로초) 전에 부른 함수는 비교하지 않는다
+extern u64 gStateAt;        // 이 시각 뒤 처음 부르는 게임 함수에서 상태를 gStateOut에 저장하고 끝낸다
+extern std::string gStateOut;
+void resumeOriginal(const std::string& path);  // 저장한 상태에서 원본 코드를 이어서 돌린다
 extern bool gLogChecks;     // 비교하는 함수를 하나씩 적는다
 void reportCoverage();
 

@@ -22,6 +22,8 @@ static std::vector<int> hookAt(0x40000, -1);  // 이미지 안의 주소 -> 번�
 static std::vector<int> calls, checked, bad;
 static bool inNative;
 bool gLogChecks;
+u64 gVerifyFrom, gStateAt;
+std::string gStateOut;
 int gShard, gShards = 1;
 static int depth;
 static std::map<std::string, double> spent;  // 비교에 쓴 시간(안쪽 비교 포함)
@@ -245,6 +247,13 @@ static void report(const Hook& h, const Snapshot& a, const u8* args, bool retDif
     if (a.m.inputPos != M.inputPos) fprintf(stderr, "  입력 소비가 다름\n");
 }
 
+// 원본의 _bigss는 가끔 파일을 닫지 않는다. 이식판은 닫으므로 열린 파일의 상태는 비교하지 않는다
+static void ignoreFiles(Machine& a) {
+    memcpy(a.mem + (FILE_SEG << 4), M.mem + (FILE_SEG << 4), 20 * 20);
+    memcpy(a.mem + (DATA_SEG << 4) + 0x30AC, M.mem + (DATA_SEG << 4) + 0x30AC, 4);
+    memcpy(a.mem + (DATA_SEG << 4) + 0x332E, M.mem + (DATA_SEG << 4) + 0x332E, 16);  // _colors가 int86에 넘기는 레지스터 값
+}
+
 static bool same(const Machine& a, const Machine& b) {
     const u32 s = STACK_SEG << 4;
     if (memcmp(a.mem, b.mem, s) || memcmp(a.mem + s + 0x10000, b.mem + s + 0x10000, sizeof a.mem - s - 0x10000)) return false;
@@ -263,8 +272,14 @@ static void ret(const Hook& h, u32 v) {
 static bool enter(int id) {
     const Hook& h = hooks[id];
     const u8* args = M.mem + lin(cpu.s[SS], cpu.r[SP]) + 4;
-    calls[id]++;
     if (!h.game || gMode == Mode::Native) return ret(h, h.call(args)), true;
+    if (!gStateOut.empty() && M.us >= gStateAt) {
+        FILE* f = fopen(gStateOut.c_str(), "wb");
+        if (!f || fwrite(&M, sizeof M, 1, f) != 1 || fwrite(&cpu, sizeof cpu, 1, f) != 1 || fclose(f)) fatal("상태를 저장할 수 없습니다");
+        throw Quit();
+    }
+    if (M.us < gVerifyFrom) return false;
+    calls[id]++;
     if (gMode == Mode::Original || (!gOnly.empty() && gOnly != h.name) || id % gShards != gShard) return false;
     int n = calls[id];
     if (n > gVerifyLimit && (n & (n - 1))) return false;
@@ -277,16 +292,29 @@ static bool enter(int id) {
     gMute = inNative = true;
     Mode mode = gMode;
     gMode = Mode::Native;
-    u32 r1 = h.call(args);
+    // 도중에 제한 시간이 되면 원본도 그때까지 돌려 화면과 입력 소비를 비교한다
+    u32 r1 = 0;
+    bool cut = false;
+    try { r1 = h.call(args); } catch (Quit&) { cut = true; }
     gMode = mode, gMute = mute, inNative = native;
     auto after = snap();
     restore(*before);
     u16 sp = cpu.r[SP], ip = rd16(args - 4), cs = rd16(args - 2);
-    run(u16(sp + 4));  // 원본 본문을 끝까지
+    if (cut) {
+        try { run(u16(sp + 4)); } catch (Quit&) {
+            const Machine& a = after->m;
+            if (memcmp(a.vram, M.vram, sizeof M.vram) || a.us != M.us || a.trace != M.trace || a.inputPos != M.inputPos) {
+                gMismatches++;
+                if (bad[id]++ < 3) report(h, *after, before->m.mem + (args - M.mem), false, 0, 0);
+            }
+            throw;
+        }
+    } else run(u16(sp + 4));  // 원본 본문을 끝까지
     (void)ip, (void)cs;
     u32 r2 = cpu.r[AX] | (h.retBytes == 4 ? u32(cpu.r[DX]) << 16 : 0);
     bool retDiff = h.retBytes && r1 != r2;
-    if (retDiff || !same(after->m, M) || after->save != gFiles["LBR3"]) {
+    ignoreFiles(after->m);
+    if (cut || retDiff || !same(after->m, M) || after->save != gFiles["LBR3"]) {
         gMismatches++;
         if (bad[id]++ < 3) report(h, *after, before->m.mem + (args - M.mem), retDiff, r1, r2);
     }
@@ -558,7 +586,7 @@ static void run(u16 stopSp) {
     }
 }
 
-u32 runOriginal(u16 seg, u16 off, const u16* words, int n) {
+static u32 callOriginal(u16 seg, u16 off, const u16* words, int n, bool hooked) {
     Cpu saved = cpu;
     if (!cpu.s[SS]) cpu.s[SS] = STACK_SEG, cpu.r[SP] = 0xFFF0;
     cpu.s[DS] = cpu.s[ES] = DATA_SEG;
@@ -566,10 +594,21 @@ u32 runOriginal(u16 seg, u16 off, const u16* words, int n) {
     u16 stop = cpu.r[SP];
     push(0xFFFF), push(0xFFFF);
     cpu.s[CS] = u16(seg + LOAD_SEG), cpu.ip = off;
-    if (!maybeHook()) run(stop);
+    if (!hooked || !maybeHook()) run(stop);
     u32 v = cpu.r[AX] | u32(cpu.r[DX]) << 16;
     cpu = saved;
     return v;
+}
+
+u32 runOriginal(u16 seg, u16 off, const u16* words, int n) { return callOriginal(seg, off, words, n, true); }
+// 일부만 옮긴 함수가 나머지를 원본에 맡길 때 다시 자기에게 돌아오지 않도록 첫머리의 연결을 건너뛴다
+u32 runUnported(u16 seg, u16 off, const u16* words, int n) { return callOriginal(seg, off, words, n, false); }
+
+void resumeOriginal(const std::string& path) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f || fread(&M, sizeof M, 1, f) != 1 || fread(&cpu, sizeof cpu, 1, f) != 1 || fgetc(f) != EOF) fatal("상태를 읽을 수 없습니다: %s", path.c_str());
+    fclose(f);
+    if (!maybeHook()) run(0xFFF0);
 }
 
 // ── 라이브러리 연결 ──
@@ -586,6 +625,13 @@ static void l_nop() {}
 static i16 l_zero() { return 0; }
 static void l_exit(i16) { throw Quit(); }
 static void l_getimage(i16 l, i16 t, i16 r, i16 b, u8* p) { getimage(l, t, r, b, p); }
+static u16 l_fread(FP dst, u16 size, u16 n, FP f) {  // 화면에 바로 읽어 들이는 곳이 있다
+    if (dst.seg != 0xA000) return tcFread(dst, size, n, f);
+    std::vector<u8> b(u32(size) * n);
+    u16 got = tcFread(b.data(), size, n, f);
+    for (u32 i = 0; i < u32(got) * size; i++) vgaWrite(u16(dst.off + i), b[i]);
+    return got;
+}
 static i16 l_close(i16) { return 0; }
 static void l_sin() { double v; memcpy(&v, M.mem + lin(cpu.s[SS], cpu.r[SP]) + 4, 8), fpush(sin(v)); }
 static void l_cos() { double v; memcpy(&v, M.mem + lin(cpu.s[SS], cpu.r[SP]) + 4, 8), fpush(cos(v)); }
@@ -601,7 +647,7 @@ static i16 l_int86(i16 n, u16* in, u16* out) {
 void addLibraryHooks() {
     auto L = [](u16 s, u16 o, const char* n, u32 (*f)(const u8*), int r) { addHook({s, o, n, f, false, r}); };
 #define LIB(s, o, fn) L(s, o, #fn, hook::Wrap<&fn>::call, hook::Wrap<&fn>::ret)
-    LIB(0x3616, 2, l_malloc); LIB(0x3660, 0x224, tcFopen); LIB(0x36fe, 9, tcFclose); LIB(0x3718, 0x10c, tcFread);
+    LIB(0x3616, 2, l_malloc); LIB(0x3660, 0x224, tcFopen); LIB(0x36fe, 9, tcFclose); LIB(0x3718, 0x10c, l_fread);
     LIB(0x373f, 5, tcFwrite); LIB(0x36ac, 0x52, tcFseek); LIB(0x38af, 7, tcGetw); LIB(0x38de, 0xa, tcPutw);
     LIB(0x36c1, 0xd3, tcFgetc); LIB(0x36c1, 0xed, tcFgetc); LIB(0x37b6, 7, tcFputc); LIB(0x37b6, 0x26, tcFputc);
     LIB(0x370b, 9, l_close); LIB(0x386a, 8, l_filelength); LIB(0x37b4, 3, l_printf); LIB(0x389a, 2, l_delay); LIB(0x39ac, 0xf, l_biostime);
@@ -611,7 +657,7 @@ void addLibraryHooks() {
     // BGI
     LIB(0x38c0, 8, l_zero); LIB(0, 0x2451, l_nop); LIB(0, 0x2eae, l_nop); LIB(0, 0x2921, l_nop); LIB(0, 0x3115, l_nop);
     LIB(0, 0x29c5, cleardevice); LIB(0, 0x3477, setvisualpage); LIB(0, 0x349a, setactivepage); LIB(0, 0x2cd9, setfillstyle);
-    LIB(0, 0x382a, setcolor); LIB(0, 0x3702, bar); LIB(0, 0x369f, line); LIB(0, 0x3b14, putpixel); LIB(0, 0x3983, floodfill);
+    LIB(0, 0x382a, setcolor); LIB(0, 0x3702, bar); LIB(0, 0x369f, line); LIB(0, 0x3b14, putpixel); LIB(0, 0x39f8, outtextxy); LIB(0, 0x3983, floodfill);
     LIB(0, 0x3794, fillellipse); LIB(0, 0x3b34, l_getimage); LIB(0, 0x2fe4, putimage); LIB(0, 0x2fb3, imagesize);
     // 소리
     LIB(0x30ea, 0x57, l_zero); LIB(0x30ea, 0xe8, l_nop); LIB(0x3155, 0x1ba, l_nop); LIB(0x3155, 0x217, l_nop);

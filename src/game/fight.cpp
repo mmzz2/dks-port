@@ -234,8 +234,8 @@ i16 moho_pp(i16 n, i16 who, i16 target) {
     auto fail = [&] { return pagecopy(0, 0, 0, 1), i16(0); };
     if (m.usable <= 0) return ds<i16>(0x3172) = 0x21, fail();
     if (m.kind == 4 && ally && ds<u8>(u16(0xFD4 + (n - 0x81) * 2)) == 1) {
-        i16 k = unported("bagload", 0x2F35, 0x0390, {n - 128, -1});
-        if (k < 0) k = unported("sbcheck", 0x1F5A, 0x0429, {who, n - 128});
+        i16 k = bagload(n - 128, -1);
+        if (k < 0) k = sbcheck(who, n - 128);
         if (k < 0) return speak_w(320, 30, 0, 0, 0x1D4, 11, 1), i16(0);
     }
     if (m.usableNow < 0) return fail();
@@ -437,4 +437,40 @@ void sport_1(i16 who, i16 target, i16 style) {
                 delay(50);
             }
     if (changed) small = 0;
+}
+
+// 공격이나 마법, 물건의 효과를 target에게 적용한다. hp는 체력의 변화, effect는 what이 고르는 능력이나 상태의 변화다.
+// 이로운 효과만 옮겼다. 공격(hp나 effect가 음수)과 전투 화면을 고치는 것은 4단계에서 옮긴다
+i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 what) {
+    u8* o = v::OP(target);
+    Stat& life = v::sexs(target, 0);
+    if (hp < 0 || effect < 0 || what == 23 || (what == 20 && v::ftcheck == 1)) return unported("killai", 0x20CC, 0x1136, {who, target, hp, effect, kind, nature, what});
+    v::gcho = 0;
+    tcSrand(u16(tcTime()));
+    if (hp > 0 && kind < 4) hp += i16(u16(v::sexs(who, 7).cur) >> 3);
+    if (hp > 0 && (life.cur || (what == 17 && effect > 0))) hp = sexscc(target, 0, hp);
+    if (what < 8) {
+        if (effect) sexscc(target, what, effect);
+    } else if (what == 8) {
+        if (effect) {
+            o[2] += u8(effect);
+            if (o[2] > 100) o[2] = 100;
+            if (o[2] > 80) o[16] = 1;
+        }
+    } else if (what < 16) {  // 상태를 푼다. effect가 0이면 원본대로 거꾸로 건다
+        o[what + 3] = effect ? 0 : 1;
+        if (what == 11) sexscc(target, 4, i16(effect * 8));
+    } else if (what == 16) o[19] = effect ? 0 : 1;
+    else if (what == 17) {
+        for (int k = 2; k < 8; k++) {
+            i16& s = v::sexs(target, k).cur;
+            s = s > 0 && s + effect >= 0 ? i16(s + effect) : i16(0);
+        }
+    } else if (what == 18) {
+        if (effect) o[19] = 2;
+        else if (o[19] == 2) o[19] = 0;
+    } else if (what == 19) o[3] = effect ? 0 : 1;
+    else if (what == 20 && effect && life.cur <= 0) life.cur = i16(u16(life.max) / 3);
+    if (effect > 1) ss123(v::fitxy[target].x + (target < 5 ? -30 : 30), v::fitxy[target].y + 30, u16(effect), 1, 11, 4, 2);
+    return hp;
 }

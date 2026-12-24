@@ -129,7 +129,7 @@ u16 tcFwrite(const u8* src, u16 size, u16 n, FP f) {
     return n;
 }
 
-void tcFseek(FP f, i32 pos, int whence) {
+void tcFseek(FP f, i32 pos, i16 whence) {
     if (auto* s = file(f)) s->pos = u32(pos + (whence == 1 ? i32(s->pos) : whence == 2 ? i32(gFiles[s->name].size()) : 0));
 }
 
@@ -290,6 +290,20 @@ void line(i16 x1, i16 y1, i16 x2, i16 y2) {
     if (y1 > y2) std::swap(y1, y2);
     for (int y = std::max<int>(y1, 0); y <= std::min<int>(y2, SCREEN_H - 1); y++)
         for (int x = std::max<int>(x1, 0); x <= std::min<int>(x2, SCREEN_W - 1); x++) row(y)[x] = M.color;
+}
+
+// 원본은 SANS.CHR을 찾지 못해 비디오 롬의 8×8 글꼴로 쓴다. 쓰이는 글자는 숫자뿐이다.
+// 모양은 DOSBox-X 녹화와 같다 (0 안에 빗금이 있는 롬도 있다)
+void outtextxy(i16 x, i16 y, const char* s) {
+    static const u8 digits[10][8] = {{0x7C, 0xC6, 0xC6, 0xC6, 0xC6, 0xC6, 0x7C, 0}, {0x30, 0x70, 0x30, 0x30, 0x30, 0x30, 0xFC, 0},
+                                     {0x78, 0xCC, 0x0C, 0x38, 0x60, 0xCC, 0xFC, 0}, {0x78, 0xCC, 0x0C, 0x38, 0x0C, 0xCC, 0x78, 0},
+                                     {0x1C, 0x3C, 0x6C, 0xCC, 0xFE, 0x0C, 0x1E, 0}, {0xFC, 0xC0, 0xF8, 0x0C, 0x0C, 0xCC, 0x78, 0},
+                                     {0x38, 0x60, 0xC0, 0xF8, 0xCC, 0xCC, 0x78, 0}, {0xFC, 0xCC, 0x0C, 0x18, 0x30, 0x30, 0x30, 0},
+                                     {0x78, 0xCC, 0xCC, 0x78, 0xCC, 0xCC, 0x78, 0}, {0x78, 0xCC, 0xCC, 0x7C, 0x0C, 0x18, 0x70, 0}};
+    for (; *s; s++, x += 8)
+        for (int r = 0; r < 8; r++)
+            for (int b = 0; b < 8; b++)
+                if (*s >= '0' && *s <= '9' && digits[*s - '0'][r] >> (7 - b) & 1) putpixel(i16(x + b), i16(y + r), M.color);
 }
 
 void putpixel(i16 x, i16 y, i16 color) {

@@ -26,7 +26,20 @@ work/build/dks.exe --data private/ELCID
 - 원본 게임 폴더가 필요하다. `--data`를 빼면 실행 파일 옆의 `ELCID/`, 현재 폴더의 `ELCID/`, `private/ELCID/`를 차례로 찾는다.
 - 세이브는 원본 폴더가 아니라 `%APPDATA%/dks-port/`에 쓴다. `--save`로 바꿀 수 있다. 처음에는 원본 폴더의 `LBR3`에 든 세이브가 보인다.
 - 키: 방향키, Space(확인), Esc(취소), F11(전체 화면). 마우스는 왼쪽이 확인, 오른쪽이 취소다.
-- 오프닝까지 옮겨졌다. 그 뒤 필드로 넘어가거나 세이브를 이어 하면 안내를 띄우고 끝난다.
+- 필드에서는 T가 말 걸기, D가 살펴보기다. Space로 여는 메뉴에도 같은 항목이 있다.
+- 전투는 아직 옮기지 않았다. 싸움이 시작되면 이긴 것으로 하고 넘어간다.
+
+게임패드(PC와 안드로이드, 연결하면 바로 쓴다):
+
+| 단추 | 하는 일 |
+|---|---|
+| 방향 단추, 왼쪽 스틱 | 이동, 고르기. 누르고 있으면 되풀이 |
+| 아래쪽 단추(Xbox A), Start | 확인, 메뉴 열기 |
+| 오른쪽 단추(Xbox B), Back | 취소 |
+| 왼쪽 단추(Xbox X) | 말 걸기 |
+| 위쪽 단추(Xbox Y) | 살펴보기 |
+
+이름이 아니라 위치로 정해서, 닌텐도식 배치에서는 아래쪽에 있는 B가 확인이다.
 
 ## 안드로이드판
 
@@ -43,7 +56,7 @@ python tools/android.py personal --install   개인판을 만들어 연결된 �
 | 공개판 `pub` | `dev.dksport.elcid.pub` | 넣지 않는다. 처음 켤 때 원본 폴더를 고르면 앱 안으로 복사한다 |
 
 - APK는 `work/android/app/outputs/apk/`에 생긴다. 아직 디버그 서명뿐이다. 안드로이드 7.0 이상, 64비트 기기에서 돈다.
-- 화면을 누르면 마우스 왼쪽 단추(선택·확인), 뒤로 단추는 취소다. 키보드도 된다. 가상 방향패드와 게임패드는 6단계에서 넣는다.
+- 화면을 누르면 마우스 왼쪽 단추(선택·확인), 뒤로 단추는 취소다. 키보드와 게임패드도 된다. 화면에 그리는 가상 방향패드는 6단계에서 넣으므로, 지금 걸어 다니려면 게임패드나 키보드가 필요하다.
 - 세이브는 앱 안에만 있어서 앱을 지우면 함께 지워진다.
 - 앱이 뒤로 가거나 화면이 꺼지면 게임과 소리가 멈추고, 돌아오면 그 자리에서 이어진다.
 
@@ -53,22 +66,23 @@ python tools/android.py personal --install   개인판을 만들어 연결된 �
 
 | 명령 | 확인하는 것 | 시간 |
 |---|---|---|
-| `python tools/verify.py` | 옮긴 함수를 원본 기계어와 같은 상태에서 실행해 메모리, 화면, 팔레트, 지연, 소리 호출, 반환값을 비교 | 25초 |
-| `python tools/ref/compare.py opening --until 314` | 멈춘 화면이 DOSBox-X 녹화와 모든 픽셀이 같은지 | 20초 |
+| `python tools/verify.py` | 옮긴 함수를 원본 기계어와 같은 상태에서 실행해 메모리, 화면, 팔레트, 지연, 소리 호출, 반환값을 비교 (오프닝, 이어 하기) | 25초 |
+| `python tools/verify_field.py` | 같은 비교를 필드, 메뉴, 상점, 물건, 배, 이야기에서. 저장하고 불러오기도 확인. `--full`은 195가지 전부(1분 반), `--release`는 배포판 조건으로 끝까지 도는지(30초) | 1분 |
+| `python tools/ref/compare.py opening`, `... slot2` | 멈춘 화면이 DOSBox-X 녹화와 모든 픽셀이 같은지 | 30초, 10초 |
 | `python tools/re/music.py` | 25곡에서 OPL2에 쓰는 값과 시점이 원본 드라이버와 같은지 | 5초 |
-| `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체의 화면과 음악이 PC와 바이트 단위로 같은지 | 40초 |
+| `python tools/android_check.py -s <기기>` | 안드로이드(arm64, x86_64)에서 오프닝 전체와 필드 상황 13가지의 화면, 음악이 PC와 바이트 단위로 같은지 | 45초 |
 | `python tools/assets/check.py` | 데이터 파일이 [FORMATS.md](FORMATS.md)와 맞는지 | 몇 초 |
 | `python tools/re/manifest.py` | 원본 폴더가 바뀌지 않았는지 | 몇 초 |
 
-`compare.py`는 먼저 `python tools/ref/dosbox.py --scenario opening`으로 녹화해야 한다(약 9분, 250MB).
+`compare.py`는 먼저 `python tools/ref/dosbox.py --scenario opening`(약 9분, 250MB)과 `--scenario slot2`(1분)로 녹화해야 한다.
 
 새 함수를 옮길 때:
 
-1. [game.h](../src/game/game.h)에 원본 이름으로 선언하고 `python tools/re/hooks.py`로 비교용 연결 코드를 다시 만든다.
+1. [game.h](../src/game/game.h)에 원본 이름으로 선언하고 `python tools/re/hooks.py`로 비교용 연결 코드를 다시 만든다. 이야기 함수라면 `python tools/re/stories.py`로 함수 표도 다시 만든다.
 2. 아직 옮기지 않은 함수는 `unported("이름", 세그먼트, 오프셋, {인자})`로 부른다. 개발용 실행 파일에서는 원본 코드가 대신 돌고, `dks.exe`에서는 안내를 띄우고 끝난다.
-3. `verify.py`를 돌린다. "불리지 않음"에 나온 함수는 비교되지 않은 것이므로 그 함수를 지나는 입력 대본을 추가한다.
+3. `verify.py`와 `verify_field.py`를 돌린다. "불리지 않음"에 나온 함수는 비교되지 않은 것이므로 그 함수를 지나는 입력 대본을 추가한다.
 
-`verify.py`는 양쪽이 같은 호환 계층을 쓰므로 호환 계층의 오류는 찾지 못한다. 그 부분은 `compare.py`와 `music.py`가 맡는다.
+두 검사는 양쪽이 같은 호환 계층을 쓰므로 호환 계층의 오류는 찾지 못한다. 그 부분은 `compare.py`와 `music.py`가 맡는다.
 
 ## 외부 라이브러리
 

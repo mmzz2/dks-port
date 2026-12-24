@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import tds  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_ORIGINAL = {"gameMain", "openLump", "unported", "speedtest"}  # speedtest는 일부러 다르게 만들었다
+NOT_ORIGINAL = {"callGame", "fight", "gameMain", "openLump", "unported", "speedtest"}  # speedtest는 일부러 다르게 만들었다
 
 
 def main():

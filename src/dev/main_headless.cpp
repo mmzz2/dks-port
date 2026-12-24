@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 
 #include "../compat/dos.h"
@@ -114,7 +115,7 @@ struct ScriptHost : Host {
 
 static u16 keyCode(const std::string& s) {
     static const std::pair<const char*, u16> names[] = {{"space", 0x3920}, {"esc", 0x011B}, {"up", 0x4800}, {"down", 0x5000},
-                                                        {"left", 0x4B00}, {"right", 0x4D00}, {"enter", 0x1C0D}};
+                                                        {"left", 0x4B00}, {"right", 0x4D00}, {"enter", 0x1C0D}, {"t", 0x1474}, {"d", 0x2064}};
     for (auto& [n, c] : names)
         if (s == n) return c;
     fatal("모르는 키: %s", s.c_str());
@@ -122,12 +123,14 @@ static u16 keyCode(const std::string& s) {
 
 static int run(int argc, char** argv) {
     ScriptHost host;
-    std::string dir = "private/ELCID", keys;
+    std::string dir = "private/ELCID", keys, save, state, saveOut;
     u32 startTime = 0;
+    bool release = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&] { if (i + 1 >= argc) fatal("값이 없음: %s", a.c_str()); return std::string(argv[++i]); };
         if (a == "--data") dir = next();
+        else if (a == "--lbr3") save = next();          // 원본 폴더의 LBR3 대신 쓸 세이브
         else if (a == "--keys") keys = next();          // "7000:space 8000:down ..."
         else if (a == "--mouse") {                      // "7000:320,200,1 ..." 시각:x,y,단추(1 왼쪽, 2 오른쪽)
             const std::string t = next();
@@ -144,8 +147,14 @@ static int run(int argc, char** argv) {
         else if (a == "--time") startTime = u32(strtoul(next().c_str(), nullptr, 10));  // 난수 시드가 되는 시작 시각
         else if (a == "--calls") gCountCalls = true;
         else if (a == "--shard") sscanf(next().c_str(), "%d/%d", &gShard, &gShards);
+        else if (a == "--nofight") gSkipFight = true;  // 전투를 건너뛰고 이긴 것으로 한다 (원본 쪽도)
+        else if (a == "--release") release = true;  // 배포판처럼, 옮기지 않은 함수가 불리면 멈춘다
         else if (a == "--log") gLogChecks = true;
         else if (a == "--only") gOnly = next();
+        else if (a == "--from") gVerifyFrom = strtoull(next().c_str(), nullptr, 10) * 1000;
+        else if (a == "--state-out") gStateAt = strtoull(next().c_str(), nullptr, 10) * 1000, gStateOut = next();  // 시각과 파일
+        else if (a == "--save-out") saveOut = next();  // 끝났을 때의 LBR3
+        else if (a == "--state") state = next();  // --state-out으로 저장한 데서 시작 (original과 verify만)
         else if (a == "--checks") gVerifyLimit = atoi(next().c_str());
         else fatal("모르는 인자: %s", a.c_str());
     }
@@ -156,20 +165,32 @@ static int run(int argc, char** argv) {
     }
     std::string error;
     if (!loadGame(dir, error)) fatal("%s", error.c_str());
+    if (!save.empty()) {
+        std::ifstream in(std::filesystem::u8path(save), std::ios::binary);
+        gFiles["LBR3"].assign(std::istreambuf_iterator<char>(in), {});
+        if (gFiles["LBR3"].size() < 7510) fatal("세이브를 읽을 수 없습니다: %s", save.c_str());
+    }
     if (startTime) M.startTime = startTime;
     gHost = &host;
     if (host.wav) host.audio = std::make_unique<Audio>();
     const Mode mode = gMode;  // 비교 도중에 끝나면 gMode가 바뀐 채로 나온다
     gTraceOn = mode == Mode::Verify;
     addLibraryHooks(), addGameHooks();
-    gRunOriginal = runOriginal;
+    if (gSkipFight) addHook({0x2334, 0x0541, "fight", hook::Wrap<&fight>::call, false, hook::Wrap<&fight>::ret});
+    if (!release) gRunOriginal = runUnported;
     try {
-        if (gMode == Mode::Native) gameMain();
+        if (!state.empty() && gMode != Mode::Native) resumeOriginal(state);
+        else if (gMode == Mode::Native) gameMain();
         else runOriginal(0x0E84, 0x0047, nullptr, 0);
     } catch (Quit&) {
     }
     host.finish();
+    if (!saveOut.empty()) {
+        const auto& d = gFiles["LBR3"];
+        std::ofstream(std::filesystem::u8path(saveOut), std::ios::binary).write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size()));
+    }
     printf("끝 %llums, 그림 %d장\n", (unsigned long long)M.us / 1000, host.shots);
+    if (release) printf("맵 %d, 단계 %d\n", v::opwt, v::progress);
     for (auto& [addr, n] : gCallCounts) printf("call %05x %d\n", addr, n);
     if (mode == Mode::Verify) reportCoverage();
     return gMismatches ? 1 : 0;

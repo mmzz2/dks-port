@@ -8,7 +8,7 @@ FP tcFopen(const char* name, const char* mode);
 void tcFclose(FP f);
 u16 tcFread(u8* dst, u16 size, u16 n, FP f);
 u16 tcFwrite(const u8* src, u16 size, u16 n, FP f);
-void tcFseek(FP f, i32 pos, int whence);
+void tcFseek(FP f, i32 pos, i16 whence);
 i32 tcFilelength(FP f);
 i16 tcGetw(FP f);
 void tcPutw(i16 v, FP f);
@@ -34,6 +34,7 @@ void setfillstyle(i16 style, i16 color);
 void setcolor(i16 color);
 void bar(i16 l, i16 t, i16 r, i16 b);
 void line(i16 x1, i16 y1, i16 x2, i16 y2);
+void outtextxy(i16 x, i16 y, const char* s);  // 숫자만
 void putpixel(i16 x, i16 y, i16 color);
 void floodfill(i16 x, i16 y, i16 border);
 void fillellipse(i16 x, i16 y, i16 rx, i16 ry);

@@ -1,7 +1,8 @@
 """이식판의 정지 화면을 DOSBox-X 녹화와 픽셀 단위로 비교한다.
 
   python tools/ref/dosbox.py --scenario opening   (먼저 한 번)
-  python tools/ref/compare.py opening --until 314   (314초부터는 아직 옮기지 않은 필드)
+  python tools/ref/compare.py opening               오프닝부터 첫 마을까지
+  python tools/ref/compare.py slot2                 불러오기, 필드 이동, 맵 전환
 
 녹화에서 --still 초 이상 멈춘 화면마다 모든 픽셀의 6비트 RGB가 똑같은 화면이 이식판에도 있는지 찾는다.
 두 쪽은 진행 시각이 조금씩 다르므로 시각은 비교하지 않는다. 못 찾은 화면은 가장 가까운 것과 함께 work/compare/에 저장한다.
@@ -24,6 +25,8 @@ from verify import SCRIPTS  # noqa: E402
 
 # 암호 문제는 시작 시각이 난수 시드다. 녹화의 DOS 시계(1995-08-01 12:00)를 Turbo C의 time()이 미국 동부시간으로 보고 4시간을 더한다
 START = 807278400 + 4 * 3600 + 16
+LOAD = "7000:space 9000:down 9300:space 10500:down 10800:space 12500:down 12800:space 17000:down 17300:space 25000:space 41000:down 41200:down 41500:space "
+OWN = {"slot2": (LOAD + "43000:down 43500:space 45000:down 45500:space " + " ".join(f"{t}:up" for t in range(48000, 78000, 1000)), 80000)}  # 녹화용 대본과 같은 일
 W, H, FPS = 640, 350, 2190197 / 31250
 SIZE = W * H
 
@@ -70,7 +73,7 @@ def runs_of_port(exe, keys, limit, start=START, pixels=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("capture", help="work/dosbox/ 아래의 이름")
-    ap.add_argument("--script", default="opening", help="verify.py의 입력 대본")
+    ap.add_argument("--script", help="입력 대본. 보통은 녹화와 같은 이름")
     ap.add_argument("--exe", type=Path, default=ROOT / "work/build/dks_dev.exe")
     ap.add_argument("--still", type=float, default=0.25)
     ap.add_argument("--limit", type=int, default=10**9, help="이식판을 돌릴 가상 시간(ms)")
@@ -80,7 +83,7 @@ def main():
     videos = sorted((ROOT / "work/dosbox" / a.capture / "capture").glob("*.avi"))
     if not videos:
         sys.exit("녹화가 없습니다. tools/ref/dosbox.py --scenario 로 만드세요")
-    keys, total = SCRIPTS[a.script]
+    keys, total = OWN.get(a.script or a.capture) or (SCRIPTS[a.script or a.capture][0], 640000)
     total = min(total, a.limit)
     head = [k for k in keys.split() if int(k.split(":")[0]) < 60000]
     with ThreadPoolExecutor(6) as pool:

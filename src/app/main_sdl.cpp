@@ -17,6 +17,7 @@
 #include "../compat/audio.h"
 #include "../compat/dos.h"
 #include "../game/game.h"
+#include "gamepad.h"
 
 namespace fs = std::filesystem;
 
@@ -70,6 +71,7 @@ struct App : Host {
 
     std::mutex inputLock;
     std::deque<u16> keys;
+    Gamepad pad;
     int mx = 320, my = 175, held = 0, clicked = 0;  // clicked: 게임이 읽기 전에 뗀 단추도 한 번은 전한다
 
     // 게임 스레드만 쓴다
@@ -91,7 +93,7 @@ struct App : Host {
         pauseEnd.notify_all();
         if (stream) on ? SDL_PauseAudioStreamDevice(stream) : SDL_ResumeAudioStreamDevice(stream);
         std::lock_guard<std::mutex> g(inputLock);
-        keys.clear(), held = clicked = 0;
+        keys.clear(), held = clicked = 0, pad.release();
     }
     void stop() {
         {
@@ -191,12 +193,21 @@ struct App : Host {
         }
     }
 
+    // 누르고 있어 되풀이되는 키는 게임이 앞의 것을 읽은 뒤에만 넣는다. 그러지 않으면 손을 떼도 계속 걷는다
+    void press(u16 k, bool repeat) {
+        if (k && (repeat ? keys.empty() : keys.size() < 15)) keys.push_back(k);  // 15: BIOS 버퍼 크기
+    }
+    void tick() {
+        std::lock_guard<std::mutex> g(inputLock);
+        pad.tick([&](u16 k, bool again) { press(k, again); });
+    }
     void event(const SDL_Event& e, SDL_Renderer* r) {
         std::lock_guard<std::mutex> g(inputLock);
+        pad.event(e, v::keyss ? v::keyss : 0x3920, v::nokey ? v::nokey : 0x011B, [&](u16 k, bool again) { press(k, again); });
         switch (e.type) {
             case SDL_EVENT_QUIT: stop(); break;
             case SDL_EVENT_KEY_DOWN:
-                if (u16 k = biosCode(e.key.scancode); k && keys.size() < 15) keys.push_back(k);  // BIOS 버퍼 크기
+                press(biosCode(e.key.scancode), e.key.repeat);
                 break;
             case SDL_EVENT_MOUSE_MOTION:
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -257,6 +268,7 @@ int run(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // 뒤로 단추는 취소(Esc)
 
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("SDL: %s", SDL_GetError());
+    SDL_InitSubSystem(SDL_INIT_GAMEPAD);  // 없어도 게임은 한다
     SDL_Window* window;
     SDL_Renderer* renderer;
 #ifdef SDL_PLATFORM_ANDROID
@@ -306,6 +318,7 @@ int run(int argc, char** argv) {
             if (e.type == SDL_EVENT_RENDER_DEVICE_RESET || e.type == SDL_EVENT_RENDER_TARGETS_RESET) makeTexture();
             app.event(e, renderer);
         }
+        app.tick();
         if (stopAfter && SDL_GetTicks() > u64(stopAfter)) app.stop();
         {
             std::lock_guard<std::mutex> g(app.frameLock);

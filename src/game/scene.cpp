@@ -50,9 +50,9 @@ void tatacov(i16 i, i16 op) {
 void filecov(i16 i, i16 op) {
     const i16* p = row(i) + 2;
     switch (op) {
-        case 1: unported("mra1", 0x092E, 0x079C, {p[0]}); break;
+        case 1: mra1(p[0]); break;
         case 2: openwalk(p[0]); break;
-        case 3: v::lunix[0] = unported("walk_0", 0x092E, 0x104E, {p[0]}); break;
+        case 3: v::lunix[0] = i16(walk_0(u16(p[0]))); break;
         case 4: openbd(0); break;
         case 5: openpt(0, 5, v::bigptr0 + p[0] + p[1]); break;
         case 6: v::gcho += opmohobbm(p[1], buffer(p[0]) + p[2] + p[3] + v::gcho, p[4]); break;
@@ -76,8 +76,8 @@ void walkcov(i16 i, i16 op) {
         case 4: talkpops(v::sxy[p[0]].x + p[5], v::sxy[p[0]].y - 30, i8(p[1]), i8(p[2]), v::bak0(p[3]), p[4]); break;
         case 5: talkpop(v::sxy[p[0]].x + p[4], v::sxy[p[0]].y - 30, p[1], p[2], v::bak0(p[3])); break;
         case 6: break;  // 원본은 인자를 잘못 넘겨 화면 밖에 그린다
-        case 9: unported("movesss1", 0x0E84, 0x09A6, {p[0], p[1]}); break;
-        case 10: unported("movelll1", 0x0E84, 0x0B65, {p[0]}); break;
+        case 9: movesss1(p[0], p[1]); break;
+        case 10: movelll1(p[0]); break;
         case 11: walk_ups(p[0], p[1], p[2], p[3], sprite(p[4], p[5]), sprite(p[4], p[6]), sprite(p[4], p[7]), p[8], u16(p[9])); break;
         case 12: dlkey(u16(p[0])); break;
     }
@@ -145,13 +145,13 @@ void putocov(i16 i, i16 op) {
             break;
         case 4: putimage(X(p[3], p[4]), Y(p[3], p[5]), img + p[7], p[6]); break;
         case 5: getimage(X(p[3], p[4]), Y(p[3], p[5]), X(p[3], p[6]), Y(p[3], p[7]), p[0] == 6 ? v::bak0(p[8]) : mask + p[8]); break;
-        case 6: unported("sp_imag", 0x202F, 0x053A, {X(p[3], p[4]), Y(p[3], p[5]), img, mask, v::bak[p[6]], p[7], p[8]}); break;
+        case 6: sp_imag(X(p[3], p[4]), Y(p[3], p[5]), img, mask, v::bak[p[6]], i8(p[7]), i8(p[8])); break;
         case 7: imag_b(X(p[3], p[4]), Y(p[3], p[5]), img, mask, p[6], i8(p[7])); break;
         case 8: setfillstyle(1, p[3]), bar(p[4], p[5], p[6], p[7]); break;
         case 9: markpop(X(p[3], p[4]), Y(p[3], p[5]), mask, v::bak[p[6]] + p[7] * 0x25E); break;
         case 10: no_pimage(X(p[3], 0), Y(p[3], 0), mask); break;
         case 11: inz(p[3], p[4], p[5], i8(p[6]), p[7]); break;
-        case 12: unported("lanput", 0x202F, 0x08F3, {p[3], p[4], p[5]}); break;
+        case 12: lanput(p[3], p[4], p[5]); break;
         case 13: open_t(i8(p[3]), p[4], p[5], p[6], p[7]); break;
         case 14:
             if (p[3] < 13) putbbm(X(p[3], 0), Y(p[3], 0), v::puter[1] + p[4] * 600, i8(p[5]));
@@ -179,18 +179,17 @@ void mohocov(i16 i, i16 op) {
             break;
         case 4: moho_crc(p[1], p[2], p[3], p[4], g[p[5]], k[p[5]], base + p[6], p[7], p[8], g[p[9]], k[p[9]], p[10]); break;
         case 5:
-            unported("sojron", 0x26AC, 0x08F4,
-                     {g[p[1]], g[p[2]], k[p[1]], k[p[2]], base + p[3], p[4], p[5], p[6], p[7], p[8], p[9], 0, 0, p[10], 0, p[11], p[12]});
+            sojron(g[p[1]], g[p[2]], k[p[1]], k[p[2]], base + p[3], p[4], p[5], p[6], u8(p[7]), p[8], i8(p[9]), 0, 0, p[10], 0, i8(p[11]), i8(p[12]), 0);  // 원본은 마지막 인자(음성)를 빠뜨렸다. 소리는 나지 않는다
             break;
         case 6:
             super_smov(s[p[1]].x, s[p[1]].y, s[p[2]].x, s[p[2]].y, p[3], p[4], p[5], base + p[6], 0, 0, i8(p[7]), p[8], p[9]);
             break;
-        case 7: unported("two_page", 0x26AC, 0x1CAF, {p[1], p[2], p[3], p[4], 0, base + p[5], p[6], p[7], p[8]}); break;
+        case 7: two_page(i8(p[1]), i8(p[2]), i8(p[3]), i8(p[4]), 0, base + p[5], p[6], i8(p[7]), p[8]); break;
         case 8: aniputo(i8(p[1]), i8(p[2]), p[3], p[4], base + p[5], p[6], p[7], i8(p[8]), i8(p[9]), i8(p[10]), i8(p[11]), i8(p[12])); break;
         case 9:
             move_bbm(&v::sxy[p[1]].x, &v::sxy[p[1]].y, p[2], p[3], g[p[4]], k[p[5]], base + p[6], p[7], 0, i8(p[8]));
             break;
-        case 10: unported("sp_mov", 0x26AC, 0x126A, {p[1], p[2], p[3], p[4], p[5], 0, g[p[6]], k[p[6]], base + p[7]}); break;
+        case 10: sp_mov(p[1], p[2], p[3], p[4], p[5], 0, g[p[6]], k[p[6]], base + p[7], 0); break;
         case 11: five_star(p[1], p[2], g[p[3]], k[p[4]], i8(p[5]), i8(p[6]), i8(p[7]), i8(p[8])); break;
     }
 }
@@ -201,15 +200,14 @@ void tokbas(i16 i, i16 op) {
     switch (op) {
         case 1: sojrrun(); break;
         case 2:
-            unported("kaoss", 0x0F82, 0x0001,
-                     {v::sxy[p[0]].x, v::sxy[p[0]].y, sprite(p[1], p[2]), sprite(p[1], p[3]), v::bak0(p[4]), p[5], p[6]});
+            kaoss(v::sxy[p[0]].x, v::sxy[p[0]].y, sprite(p[1], p[2]), sprite(p[1], p[3]), v::bak0(p[4]), i8(p[5]), p[6]);
             break;
-        case 3: unported("fight", 0x2334, 0x0541, {p[0], p[1]}); break;
+        case 3: fight(p[0], p[1]); break;
         case 4: break;  // 개발용 문구 출력
-        case 5: unported("ffp", 0x1C3B, 0x04DD, {p[0]}); break;
-        case 6: unported("sexsppp", 0x2FBD, 0x0F3A, {p[0]}); break;
-        case 7: unported("gpin", 0x0C52, 0x22D9, {p[0], p[1]}); break;
-        case 8: unported("sdchag", 0x05A9, 0x2F04); break;
+        case 5: ffp(p[0]); break;
+        case 6: sexsppp(p[0]); break;
+        case 7: gpin(p[0], u8(p[1])); break;
+        case 8: sdchag(); break;
     }
 }
 

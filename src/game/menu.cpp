@@ -267,9 +267,8 @@ static const Field saved[] = {{0x910, 2, 130}, {0xC2A, 1, 100}, {0xD06, 1, 40}, 
                               {0x404, 1, 20}, {0x716, 1, 256}, {0x308C, 2, 15}, {0x8B8, 1, 10}, {0xDBA, 2, 4},
                               {0x905, 1, 5}, {0x38E, 1, 2}, {0x512, 2, 256}};
 
-// LBR3. mode 0 저장, 1 불러오기, 2 저장 칸 목록(비었으면 -1), 3 엔딩의 인물 소개, 4 암호 문제, 5 인물 그림 여섯
+// LBR3. mode 0 저장, 1 불러오기, 2 저장 칸 목록(비었으면 -1), 3 다음에 할 일을 일러 주는 말, 4 암호 문제, 5 인물 그림 여섯
 i16 saveload(i16 slot, i16 mode) {
-    if (mode == 3) return unported("saveload", 0x0C52, 0x18C8, {slot, mode});
     FP f = tcFopen("lbr3", "rb+");
     if (mode == 0) {
         tcFseek(f, i16(slot * 2), 0);
@@ -292,6 +291,21 @@ i16 saveload(i16 slot, i16 mode) {
         int i = 0;
         while (i < 5 && !v::saves[i * 2 + 1]) i++;
         if (i == 5) slot = -1;
+    } else if (mode == 3) {
+        i16 hint[17] = {};
+        tcFseek(f, slot * 32 + 7510, 0);
+        tcFread(reinterpret_cast<u8*>(hint), 2, 16, f);
+        tcFclose(f);
+        opentxt(1, 2);
+        for (int i = 0; i < 16 && hint[i]; i += 2) {
+            if (i == 0 || hint[i - 2] != hint[i]) window_p(80, 79, 160, 146), lanput(80, 80, hint[i] - 1);
+            speak_w(48, 180, 0, 0, hint[i + 1], 12, 2);
+            dlkey(30);
+            pagemove(0x294F, 0x294F, 150, 1, 80);
+        }
+        pagecopy(0, 0, 0, 1);
+        opentxt(1, 0);
+        return slot;
     } else if (mode == 4) {
         tcFseek(f, i16(slot * 4 + 0x2396), 0);
         v::sexs_p[0] = tcGetw(f);

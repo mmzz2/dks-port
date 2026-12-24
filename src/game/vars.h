@@ -48,6 +48,7 @@ ARR(FP, ftr, 0x30E6);       // 전투 그림
 ARR(FP, mkfr, 0x3174);      // 전투 마스크
 ARR(FP, mohg, 0x30BC);      // 마법 그림
 ARR(FP, mohk, 0x3128);      // 마법 마스크
+VAR(FP, fgl, 0x30AC);
 VAR(FP, fpm, 0x30B0);       // 메시지 본문
 VAR(FP, fpfont, 0x30B4);    // 글꼴
 VAR(FP, fpidx, 0x30B8);     // 메시지 위치표
@@ -101,6 +102,55 @@ ARR(u8, saves, 0xC14);      // 저장 다섯 칸의 (인물, 진행)
 ARR(i8, dtbm, 0x712);       // 맵, 타일, 추가 타일, 전경의 번호
 ARR(Stat, hold, 0x308C);    // 잠시 빼 둔 인물의 체력
 ARR(i16, mstname, 0xDBA);   // 주인공 이름의 글꼴 번호 4개
+VAR(u8, pdna, 0x90A);       // 주인공이 선 칸에 원래 있던 충돌 값
+VAR(i8, pd_a, 0xE47);       // 사건이 일어날 위치
+VAR(i8, pd_b, 0xE48);
+VAR(i8, lovepd, 0xE49);     // 그 위치에서 실행할 이야기 번호
+VAR(i16, ptime, 0x3160);
+VAR(u16, time0, 0x2464);
+VAR(u16, time1, 0x2466);
+VAR(u16, time2, 0x2468);    // 지난번 한 바퀴에 걸린 시간 (1/18.2초)
+VAR(i8, rate, 0x311D);      // 걸을 때 적이 나올 확률(%)
+VAR(u8, dice, 0x311E);
+VAR(i8, enemySet, 0x311F);
+VAR(u8, exitss, 0x816);     // 들어온 방법: 1 문, 2 문 아래, 3 뛰어내리기
+ARR(u8, exits, 0x31E8);     // 출구 여덟의 맵, 도착 칸, 들어가는 방법
+ARR(i16, wlcome, 0x31D6);
+ARR(u8, exits_x, 0x32DB);
+ARR(u8, gkan, 0x3152);      // 이 맵의 장치 번호 5개
+ARR(u8, gkans, 0x716);      // 장치마다의 상태
+ARR(u8, ba, 0x2488);        // 보물 상자 여섯의 종류와 번호
+ARR(u8, baNo, 0x248E);
+ARR(u16, bakos, 0x512);     // 상자에 든 것. 0이면 비었다
+ARR(u8, shxy, 0x404);       // 가 본 마을 20
+ARR(u8, sheep, 0x39F);      // 세계 지도에서 들어가는 맵과 도착 칸
+ARR(i16, sheepsy, 0x3B4);
+ARR(i16, shpxy, 0x3DC);     // 마을마다 세계 지도의 칸
+ARR(i8, tsf, 0x905);        // 메뉴에 나온 차례대로의 인물 번호
+ARR(u8, BAG, 0xD5E);        // 소지품 45칸 (번호, 개수)
+VAR(i16, big_wx, 0xDC2);    // 소지품, 장비, 능력, 마법 창의 위치
+VAR(i16, big_wy, 0xDC4);
+VAR(i16, soby_x, 0xDC6);
+VAR(i16, soby_y, 0xDC8);
+VAR(i16, soby_px, 0xDCA);
+VAR(i16, soby_py, 0xDCC);
+VAR(i16, moho_x, 0xDCE);
+VAR(i16, moho_y, 0xDD0);
+VAR(i8, cr0, 0xDD2);
+VAR(i8, cr1, 0xDD3);
+VAR(i16, notice, 0x3170);   // 장비 창 아래에 보일 메시지
+// 맵의 인물 열둘
+VAR(u8, firds, 0x11E);      // 충돌 맵에 적는 첫 번호와 끝
+VAR(u8, firdsEnd, 0x11F);
+ARR(i8, lunipd, 0x120);     // 걸음의 앞뒤 절반. -1은 화면 밖
+ARR(i8, luninum, 0x12C);    // 움직이는 방향
+ARR(u16, ltime, 0x2420);
+ARR(i8, lunivd, 0x2438);
+ARR(u16, lunibk, 0x2444);   // 떠나온 칸
+ARR(i8, lunispd, 0x323E);
+ARR(u8, lunistop, 0x32E3);
+ARR(i8, p_luni, 0x31F0);    // 그림 번호
+ARR(i8, lunijob, 0x32EF);   // 말을 건 뒤: 1~4 상점, 5 여관
 // 인물
 ARR(Point, fitxy, 0x8C2);   // 전투 위치 12
 ARR(i16, motsize, 0x8F4);   // 불러올 마법 그림 6
@@ -110,7 +160,7 @@ ARR(i16, sexs_p, 0x3296);   // [0..7] MAT 번호, [8..15] MFMK 번호
 ARR(Point, sxy, 0x31A0);    // 컷신 인물 위치
 ARR(i16, lunix, 0x3250);
 ARR(i16, luniy, 0x3268);
-ARR(i16, xyluni, 0x3226);
+ARR(u16, xyluni, 0x3226);   // 맵에서 선 칸
 ARR(i16, luni_sk, 0x32B6);  // 12 × 4
 ARR(u8, sporter, 0x32D0);   // 마법을 쓰는 동작 네 장
 VAR(u8, lunisex, 0x32EF);

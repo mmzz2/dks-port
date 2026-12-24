@@ -210,8 +210,10 @@ void pagemove(i16 from, i16 to, i16 rows, i8 page, i16 bytes) {
 
 // 보이는 14×10칸을 숨은 페이지에 그린다
 void dito1() {
-    for (v::mx = v::a + 13; v::mx >= v::a; v::mx--)
-        for (v::my = v::b + 9; v::my >= v::b; v::my--)
+    // 원본처럼 부호 없이 비교한다. 왼쪽·위로 맵을 벗어난 자리면 아무것도 그리지 않는다
+    // (0열·0행이면 원본은 끝나지 않으므로 음수에서 멈춘다)
+    for (v::mx = v::a + 13; v::mx >= 0 && u16(v::mx) >= u16(v::a); v::mx--)
+        for (v::my = v::b + 9; v::my >= 0 && u16(v::my) >= u16(v::b); v::my--)
             putbbm((v::mx - v::a) * 40 + 40, (v::my - v::b) * 30 + 30, v::puter[1] + v::puter[0][v::d * v::my + v::mx] * 600, 1);
 }
 
@@ -261,4 +263,31 @@ void colors_s(i8 mode) {
             if (u8 from = map[mode][i - 1]; from != _) c[16 + i] = c[from];
     v::gc[27] = v::gc[30];  // 모드 2에서 초록만 달라진다
     colorl(16, 100, 1);
+}
+
+// 두 페이지에 그림을 그리고 뒤의 배경을 save에 남긴다. again이면 먼저 지운다
+void sp_imag(i16 x, i16 y, u8* img, u8* mask, u8* save, i8 flip, i8 again) {
+    msetactivepage(v::page);
+    if (again == 1) cputimage(x, y, save, 0);
+    cgetimage(x, y, i16(rd16(img) + x), i16(img[2] + y), save);
+    p_imag(x, y, img, mask, flip);
+    setvisualpage(v::page);
+    msetactivepage(1 - v::page);
+    if (again == 1) cputimage(x, y, save, 0);
+    p_imag(x, y, img, mask, 0);
+    setvisualpage(1 - v::page);
+}
+
+// 인물의 얼굴 (LAN.0). 언제나 페이지 0에 그린다
+void lanput(i16 x, i16 y, i16 who) {
+    FP f = tcFopen("lan.0", "rb");
+    tcFseek(f, i16(who * 0xAB2), 0);
+    for (int r = 0; r < 68; r++) {
+        u8 *d = vramAt(u16(x / 8 + y * 80 + r * 80)), row[10];
+        for (int k = 0; k < 4; k++) {
+            tcFread(row, 1, 10, f);
+            for (int i = 0; i < 80; i++) d[i] = u8((d[i] & ~(1 << k)) | (row[i >> 3] >> (7 - (i & 7)) & 1) << k);
+        }
+    }
+    tcFclose(f);
 }

@@ -1,4 +1,5 @@
 // 마법 연출. 그림과 마스크는 mohg/mohk의 번호로 가리킨다: 0~1 터짐, 2~4 기 모으기, 5~6 마법 본체, 7 바닥 무늬
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -57,7 +58,7 @@ void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 
             break;
         case 2:
             vocpop(voice2);
-            unported("sp_mov", 0x26AC, 0x126A, {x1, y1, x2, y2, ms, 0, img, mask, save});
+            sp_mov(x1, y1, x2, y2, ms, 0, img, mask, save, 0);  // 원본은 마지막 인자(음성)를 빠뜨렸다
             break;
         case 3:  // 여섯 개가 돌면서
             if (all == 0) {
@@ -92,14 +93,14 @@ void airs(i8 who, i8 target, i8 kind, i8 all, i8 style, i8 p6, i8 p7, i8 p8, i8 
                 x1 = i16(side * -80 + 320 + (1 - side) * 80), y1 = i16(125 - (p7 + h) * p8 / 2);
                 p6 = i8(1 - side), n = (400 - side * w) / 25;
             } else x1 = i16(side * 320 + 160 - (p7 + w) * p8 / 2), y1 = i16(250 - p6 * h + (1 - p6) * -250), n = 25;
-            unported("sojron", 0x26AC, 0x08F4, {img, img2, mask, mask2, save, x1, y1, style, n, p7, p8, 0, tint, ms, 0, 0, p6, voice2});
+            sojron(img, img2, mask, mask2, save, x1, y1, style, u8(n), p7, p8, 0, tint, ms, 0, 0, p6, voice2);
             break;
         }
         case 6:
             y1 = style == 0 ? 0 : i16((v::mohg[7][0] + 1) / 2 + gy);
             unported("s_sada", 0x26AC, 0x0E8E, {y1, id, save, side, tint, 1, target, all, voice2});
             break;
-        case 7: unported("two_page", 0x26AC, 0x1CAF, {id, p6, target, all, side, save, ms, tint, voice2}); break;
+        case 7: two_page(id, p6, target, all, i8(side), save, ms, tint, voice2); break;
         case 8: {  // 제자리에서 세 장을 되풀이
             const u8* ref = v::mohk[p8];
             if (all == 0) x2 -= ref[0] * 4, y2 -= ref[1] / 2;
@@ -372,4 +373,108 @@ void upto(i16 x, i16 y, i8 id, i8 dir, i8 rows, u8* save, i16 gap, i16, i16 voic
         msetactivepage(1 - v::page);
         for (int i = 0; i <= rows; i++) cputimage(at(s, i).x, at(s, i).y, save + u16(i * size), COPY_PUT);
     }
+}
+
+// 여러 개가 나란히 steps번 나아간다. dir 0 가로로(세로로 늘어서서), 1 세로로. back이면 거꾸로
+void sojron(u8* img, u8* img2, u8* mask, u8* mask2, u8* save, i16 x, i16 y, i16 dir, u8 steps, i16 gap, i8 count, i8 flip, i8 flash, i16 ms, i8 quick, i8 keep, i8 back,
+            i16 voice) {
+    ms = i16(ms * v::mdaly);
+    vocpop(voice);
+    const int w = rd16(img), h = img[2];
+    const int size = ((w + 1) / 8 + (w % 8 ? 1 : 0)) * (h + 1) * 4 + 6;
+    const bool big = size > 0x25E || (count > 3 && size != 0x25E);
+    const int stepX = big ? 25 : 8, stepY = big ? 10 : 4;
+    const int dx = dir ? w + gap : 0, dy = dir ? 0 : h + gap;
+    i16 oldX = x, oldY = y;
+    for (int t = 0; t < steps + 2; t++) {
+        const i8 pg = i8(v::page - t % 2);
+        msetactivepage(pg);
+        if (t > 0)
+            for (int i = 0; i < count; i++) cputimage(i16(dx * i + oldX), i16(dy * i + oldY), save + u16(size * i), COPY_PUT);
+        oldX = x, oldY = y;
+        for (int i = 0; i < count; i++) cgetimage(i16(dx * i + x), i16(dy * i + y), i16(dx * i + x + w), i16(dy * i + y + h), save + u16(size * i));
+        if (t < steps && (back == 0 || back == 1)) {
+            if (dir == 0) x += i16(back ? -stepX : stepX);
+            else if (dir == 1) y += i16(back ? -stepY : stepY);
+        }
+        if (t < steps || keep)
+            for (int i = 0; i < count; i++) p_imag(i16(dx * i + x), i16(dy * i + y), pg == 0 ? img : img2, pg == 0 ? mask : mask2, flip);
+        if (flash && t == steps) colorl(16, 150, 1);
+        if (!quick) delay(u16(ms));
+        else if (ms - t * 10 > 0) delay(u16(ms - t * 10));
+        setvisualpage(pg);
+    }
+    msetactivepage(1 - v::page);
+    setvisualpage(1 - v::page);
+    if (flash) colorl(16, 100, 0);
+}
+
+// (x1, y1)에서 (x2, y2)까지 자국을 남기며 뻗었다가 처음부터 지워 간다
+void sp_mov(i16 x1, i16 y1, i16 x2, i16 y2, i16 ms, i16 flip, u8* img, u8* mask, u8* save, i16 voice) {
+    ms = i16(ms * v::mdaly);
+    vocpop(voice);
+    const int sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
+    if (sx > 0) x1 -= img[0] + 1;
+    if (sy > 0) y1 -= img[2] + 1;
+    int stepX = (rd16(img) + 1) / 2, stepY = (rd16(img + 2) + 1) / 2;
+    const int distX = abs(i16(x1 - x2)), distY = abs(i16(y1 - y2));
+    int n = distX / stepX + 1;
+    if (const int ny = distY / stepY + 1; n < ny) n = ny, stepX = distX / n + 1;
+    else stepY = distY / n + 1;
+    auto at = [&](int i) {
+        const i16 x = i16(i * stepX * sx + x1), y = i16(i * stepY * sy + y1);
+        return Point{sx > 0 ? std::min(x, x2) : std::max(x, x2), sy > 0 ? std::min(y, y2) : std::max(y, y2)};
+    };
+    for (int i = 0; i != n; i++) {
+        const Point p = at(i);
+        p_imag(p.x, p.y, img, mask, flip);
+        delay(u16(ms));
+    }
+    for (int i = 0; i != n; i++) {
+        const Point p = at(i);
+        msetactivepage(v::page);
+        cgetimage(p.x, p.y, i16(img[0] + p.x), i16(img[2] + p.y), save);
+        if (i * 2 < ms) delay(u16(v::mdaly * ms - i * 2));
+        msetactivepage(1 - v::page);
+        cputimage(p.x, p.y, save, COPY_PUT);
+    }
+}
+
+// 대상 위에 두 장을 번갈아 보인다. all이 0이면 target만, 음수면 쓰러진 인물에게도
+void two_page(i8 id, i8 times, i8 target, i8 all, i8 side, u8* save, i16 ms, i8 tint, i16 voice) {
+    ms = i16(ms * v::mdaly);
+    int first = side ? 0 : 5, last = side ? 5 : 11;
+    if (!all) first = target, last = target + 1;
+    const int w = rd16(v::mohg[id]), h = v::mohg[id][2];
+    const int size = i16(((w + 1) / 8 + 1) * 4 * (h + 1) + 6);
+    Point p[6] = {};
+    vocpop(voice);
+    auto each = [&](auto f) {
+        for (int i = first; i < last; i++)
+            if (v::sexs(i, 0).cur || all < 0) f(i, p[i - first], save + u16((i - first) * size));
+    };
+    each([&](int i, Point& q, u8* back) {
+        q.x = i16((rd16(v::ftr[i]) + 1) / 2 + v::fitxy[i].x - (w + 1) / 2);
+        q.y = i16(v::fitxy[i].y + v::ftr[i][2] / 2 - (h + 1) / 2);
+        if (q.x < 0) q.x = 0;
+        if (q.y < 0) q.y = 0;
+        cgetimage(q.x, q.y, i16(q.x + w), i16(q.y + h), back);
+    });
+    for (int k = 0; k < 2; k++) {
+        msetactivepage(i8(1 - k));
+        each([&](int, Point& q, u8*) { newputo(q.x, q.y, v::mohg[id + k], v::mohk[id + k], 0); });
+        setvisualpage(i16(1 - k));
+    }
+    for (int t = 0; t <= times; t++)
+        for (int k = 0; k < 2; k++) {
+            setvisualpage(i16(1 - k));
+            if (tint) colorp(16, i16(100 - k * 20), 1, 12);
+            delay(u16(ms));
+        }
+    msetactivepage(1);
+    each([&](int, Point& q, u8* back) { cputimage(q.x, q.y, back, COPY_PUT); });
+    setvisualpage(1);
+    pagecopy(0, 0, 0, 1);
+    msetactivepage(0);
+    setvisualpage(0);
 }

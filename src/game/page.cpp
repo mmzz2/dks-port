@@ -18,15 +18,17 @@ static void drawEdge(const Scroll& s, i8 page) {
     v::wig = s.wig, v::wigs = s.wigs, v::hig = s.hig, v::higs = s.higs;
     v::hgx = s.hgx, v::hgy = s.hgy;
     pagemove(s.l, s.g, s.n, page == 1 ? 0 : 1, s.pz);
-    for (v::my = v::bby + v::b; v::my >= v::mby; v::my--)
-        for (v::mx = v::bbx + v::a; v::mx >= v::mbx; v::mx--) {
+    // 원본은 부호 없이 비교하므로 0에서 끝나지 않는다. 음수에서 멈추는 것만 다르다
+    for (v::my = v::bby + v::b; v::my >= 0 && u16(v::my) >= u16(v::mby); v::my--)
+        for (v::mx = v::bbx + v::a; v::mx >= 0 && u16(v::mx) >= u16(v::mbx); v::mx--) {
             v::dtw = v::puter[0][v::d * v::my + v::mx];
             putbbm1((v::mx - v::a) * 40 + v::hgx + 40, (v::my - v::b) * 30 + v::hgy + 30, v::puter[1] + v::dtw * 600, v::wig, v::hig, v::wigs, v::higs, page);
         }
 }
 
 static int direction() {  // 0 왼쪽 1 오른쪽 2 위 3 아래 4 그대로
-    return v::a < v::aa ? 0 : v::a > v::aa ? 1 : v::b < v::bb ? 2 : v::b > v::bb ? 3 : 4;
+    const u16 a = u16(v::a), aa = u16(v::aa), b = u16(v::b), bb = u16(v::bb);
+    return a < aa ? 0 : a > aa ? 1 : b < bb ? 2 : b > bb ? 3 : 4;
 }
 
 void movepage0() {
@@ -36,8 +38,8 @@ void movepage0() {
                                     {0x4B0, 0, 0x11C, 0x46, 0, -15, 13, 9, 0, 9, 15, 0, 5, 5, 0, 15}};
     static const i8 facing[4] = {4, 6, 2, 0};
     if (v::a == 0) v::a = 1;
-    if (v::d <= v::a + 13) v::a = v::d - 13;
-    if (v::s <= v::b + 9) v::b = v::s - 9;
+    if (u16(v::d) <= u16(v::a + 13)) v::a = v::d - 13;
+    if (u16(v::s) <= u16(v::b + 9)) v::b = v::s - 9;
     v::px = 320, v::py = 180;
     int dir = direction();
     if (dir == 4) {
@@ -183,7 +185,7 @@ void openwalk(i16 n) {
     openpt(u8(v::dtbm[0]), 7, v::bigptr4 + 7000);
     openpt(u8(v::dtbm[0]), 8, v::bigptr4 + 14000);
     openpt(u8(v::dtbm[3]), 9, v::bigptr4 + 21000);
-    v::a = v::aa % v::d - 7;
-    v::b = v::aa / v::d - 5;
+    v::a = i16(u16(v::aa) % v::d - 7);
+    v::b = i16(u16(v::aa) / v::d - 5);
     v::aa = v::a;
 }
