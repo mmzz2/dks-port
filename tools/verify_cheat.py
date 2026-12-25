@@ -142,7 +142,7 @@ def rewards():
 
 
 def fewer():
-    """한 걸음에 적을 만나는 비율이 반이다"""
+    """한 걸음에 적을 만나는 비율이 1/2, 1/4이다"""
     save = {k: saves.make(OUT / f"walk{k}.lbr3", k) for k in (0, 1, 2, 4)}
 
     def met(i, cheat):
@@ -151,9 +151,10 @@ def fewer():
         return [int(x) for x in re.search(r"조우 (\d+)/(\d+)", out).groups()]
 
     with ThreadPoolExecutor(4) as ex:
-        a, b = ([sum(x) for x in zip(*ex.map(lambda i: met(i, c), range(12)))] for c in ([], ["--cheat", "fewer"]))
-    print(f"  적을 만난 횟수/걸음 {a[0]}/{a[1]} → {b[0]}/{b[1]}")
-    return "" if a[0] >= 50 and .35 < b[0] / b[1] / (a[0] / a[1]) < .65 else "반이 아님"
+        a, b, c = ([sum(x) for x in zip(*ex.map(lambda i: met(i, cheat), range(12)))] for cheat in ([], ["--cheat", "half"], ["--cheat", "quarter"]))
+    half, quarter = (x[0] / x[1] / (a[0] / a[1]) for x in (b, c))
+    print(f"  적을 만난 횟수/걸음 {a[0]}/{a[1]} → {b[0]}/{b[1]} ({half:.2f}배), {c[0]}/{c[1]} ({quarter:.2f}배)")
+    return "" if a[0] >= 50 and .35 < half < .65 and .15 < quarter < .35 else "어긋남"
 
 
 def main():

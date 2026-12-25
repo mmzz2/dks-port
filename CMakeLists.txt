@@ -5,7 +5,7 @@ endif()
 # 정적 CRT: 배포본이 Visual C++ 재배포 패키지 없이 돈다
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
-project(dks VERSION 0.9.0 LANGUAGES CXX)
+project(dks VERSION 0.9.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

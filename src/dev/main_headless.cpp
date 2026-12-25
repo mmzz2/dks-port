@@ -247,8 +247,9 @@ static int run(int argc, char** argv) {
         }
         else if (a == "--cheat") {
             const std::string c = next();
-            for (auto [n, p] : {std::pair{"unhurt", &gCheat.unhurt}, {"mana", &gCheat.freeMagic}, {"exp", &gCheat.exp10}, {"gold", &gCheat.gold10}, {"hit", &gCheat.hit10}, {"fewer", &gCheat.fewer}})
+            for (auto [n, p] : {std::pair{"unhurt", &gCheat.unhurt}, {"mana", &gCheat.freeMagic}, {"exp", &gCheat.exp10}, {"gold", &gCheat.gold10}, {"hit", &gCheat.hit10}})
                 if (c == n) *p = true;
+            if (c == "half" || c == "quarter") gCheat.fewer = c == "half" ? 2 : 4;
         }
         else if (a == "--banks") host.banks = atoi(next().c_str());
         else if (a == "--resume-out") resumeOut = next(), host.keepWalked = true;  // 끝났을 때 앱이 남길 상태
@@ -323,7 +324,7 @@ static int run(int argc, char** argv) {
     }
     printf("끝 %llums, 그림 %d장\n", (unsigned long long)M.us / 1000, host.shots);
     if (release && formation < 0) printf("맵 %d, 단계 %d\n", v::opwt, v::progress);
-    if (gCheat.fewer || getenv("DKS_COUNT")) printf("조우 %d/%d\n", gEncounters, gSteps);
+    if (gCheat.fewer > 1 || getenv("DKS_COUNT")) printf("조우 %d/%d\n", gEncounters, gSteps);
     for (auto& [addr, n] : gCallCounts) printf("call %05x %d\n", addr, n);
     if (mode == Mode::Verify) reportCoverage();
     return gMismatches ? 1 : 0;

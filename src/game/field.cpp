@@ -502,13 +502,13 @@ u16 walk_1(u16 map) {
 }
 
 bool encounter(bool met, u32 dice) {
-    static bool skip = false;
+    static int turn = 0;
     static u32 skipped = 0;
     gSteps++;
     if (!met) return false;
-    if (gCheat.fewer) {  // 두 번에 한 번은 지나친다. 맵의 주사위는 1초 동안 같은 값이라, 지나친 1초는 끝까지 지나친다
-        if (skip && dice == skipped) return false;
-        if ((skip = !skip)) return skipped = dice, false;
+    if (const int n = gCheat.fewer; n > 1) {  // n번에 한 번만 만난다. 맵의 주사위는 1초 동안 같은 값이라, 지나친 1초는 끝까지 지나친다
+        if (turn && dice == skipped) return false;
+        if ((turn = (turn + 1) % n)) return skipped = dice, false;
     }
     return ++gEncounters, true;
 }

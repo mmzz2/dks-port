@@ -31,7 +31,7 @@ struct Settings {
             {"exp", "경험치 10배", onOff, 0},
             {"gold", "돈 10배", onOff, 0},
             {"hit", "주는 피해 10배", onOff, 0},
-            {"fewer", "적을 절반만 만남", onOff, 0},
+            {"fewer", "적 만나는 빈도", {"그대로", "1/2", "1/4"}, 0},
         };
         return list;
     }
@@ -49,7 +49,7 @@ struct Settings {
 
     void apply() const {
         gCheat.unhurt = value[UNHURT] == 1, gCheat.freeMagic = value[MANA] == 1, gCheat.exp10 = value[EXP] == 1;
-        gCheat.gold10 = value[GOLD] == 1, gCheat.hit10 = value[HIT] == 1, gCheat.fewer = value[FEWER] == 1;
+        gCheat.gold10 = value[GOLD] == 1, gCheat.hit10 = value[HIT] == 1, gCheat.fewer = 1 << value[FEWER];
     }
     void load(const std::filesystem::path& file) {
         std::ifstream in(file);

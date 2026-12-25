@@ -126,7 +126,7 @@ private:
     static bool near(float x, float y, float cx, float cy, float r) { return std::hypot(x - cx, y - cy) < r; }
     bool walking() const { return kind == Waiting::Walk || kind == Waiting::World; }
     bool small() const { return narrow && !walking() && kind != Waiting::Target; }
-    // 게임패드와 같은 자리: 아래 확인, 오른쪽 취소, 왼쪽 말 걸기, 위 살펴보기
+    // 게임패드와 같은 자리: 아래 확인, 오른쪽 취소, 왼쪽 살펴보기, 위 말 걸기
     bool place(Hit h, float& x, float& y) const {
         x = faceX, y = faceY;
         if (small()) {
@@ -136,8 +136,8 @@ private:
         switch (h) {
             case CONFIRM: y += faceD; return true;
             case CANCEL: x += faceD; return !walking();
-            case TALK: x -= faceD; return walking();
-            case LOOK: y -= faceD; return walking();
+            case LOOK: x -= faceD; return walking();
+            case TALK: y -= faceD; return walking();
             case SIDE: x -= faceD; return kind == Waiting::Target;
             default: return false;
         }

@@ -14,7 +14,8 @@ struct Waiting {
 extern Waiting gWaiting;
 // 치트. 원본에 없고, 모두 꺼져 있으면 원본과 똑같이 돈다. 설정 화면이 다른 스레드에서 바꾼다
 struct Cheat {
-    std::atomic<bool> unhurt{false}, freeMagic{false}, exp10{false}, gold10{false}, hit10{false}, fewer{false};
+    std::atomic<bool> unhurt{false}, freeMagic{false}, exp10{false}, gold10{false}, hit10{false};
+    std::atomic<int> fewer{1};  // 적을 만날 것을 이 횟수에 한 번만 만난다
     bool scripted = false;  // 져야 이야기가 이어지는 전투. 무적이면 끝나지 않을 수 있어 이때만 듣지 않는다
 };
 extern Cheat gCheat;
