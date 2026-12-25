@@ -95,9 +95,10 @@ python tools/android.py pub --release        배포용으로 서명한 공개판
 ```
 python tools/android.py --make-key   서명 키를 만든다. 처음 한 번만
 python tools/dist.py                 윈도우용 zip과 공개판 APK
+python tools/dist.py --personal      개인판 APK
 ```
 
-- 결과는 `work/dist/`에 생긴다. `--personal`을 붙이면 개인판 APK도 만들지만, 원본 데이터가 들어 있으므로 **배포하지 않는다**.
+- 결과는 `work/dist/`에 생긴다. 개인판은 `private/dist/`에 따로 두며, 원본 데이터가 들어 있으므로 **배포하지 않는다**. `android.py personal --install`과 서명이 같아 서로 덮어 설치할 수 있다(서명 키는 PC의 디버그 키).
 - 서명 키는 `private/android/`에 있고 git에 넣지 않는다. 잃어버리면 이미 설치한 앱을 새 판으로 덮을 수 없으니 다른 곳에도 보관한다.
 - 판 번호는 [CMakeLists.txt](../CMakeLists.txt)의 `project(dks VERSION …)`에서 고친다.
 - `private/ELCID/`가 있으면 원본 데이터 조각이 공개 파일에 섞이지 않았는지 확인하고, 섞였으면 지우고 멈춘다. 공개판을 만드는 데 원본 데이터는 필요 없다.

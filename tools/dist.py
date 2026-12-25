@@ -1,7 +1,7 @@
-"""배포본을 만든다. 결과는 work/dist/에 둔다.
+"""배포본을 만든다. 결과는 work/dist/에, 개인판은 private/dist/에 둔다.
 
   python tools/dist.py              윈도우용 zip과 공개판 APK
-  python tools/dist.py --personal   개인판 APK도. 원본 데이터가 들어 있으므로 남에게 주지 않는다
+  python tools/dist.py --personal   개인판 APK만. 원본 데이터가 들어 있으므로 남에게 주지 않는다
 
 윈도우판 빌드 도구와 안드로이드 SDK, 서명 키가 필요하다 (docs/BUILD.md). private/ELCID가 있으면 공개하는 파일에
 원본 데이터가 섞이지 않았는지도 확인한다.
@@ -53,10 +53,15 @@ def main():
     ap.add_argument("--personal", action="store_true")
     a = ap.parse_args()
     version = re.search(r"project\(dks VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))[1]
+    if a.personal:  # android.py personal --install과 같은 서명이라 서로 덮어 설치할 수 있다
+        step(sys.executable, "tools/android.py", "personal")
+        to = ROOT / "private/dist" / f"elcid-개인판-{version}.apk"
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "work/android/app/outputs/apk/personal/debug/app-personal-debug.apk", to)
+        print(f"{to.relative_to(ROOT)}  {to.stat().st_size / 1e6:.1f}MB")
+        return
     step(sys.executable, "tools/build.py", "--dir", BUILD, "--target", "dks", "--", "-DCMAKE_BUILD_TYPE=Release")
     step(sys.executable, "tools/android.py", "pub", "--release")
-    if a.personal:
-        step(sys.executable, "tools/android.py", "personal", "--release")
     OUT.mkdir(parents=True, exist_ok=True)
     made = [OUT / f"elcid-{version}-windows.zip", OUT / f"elcid-{version}-android.apk"]
     with zipfile.ZipFile(made[0], "w", zipfile.ZIP_DEFLATED) as z:
@@ -74,9 +79,6 @@ def main():
             f.unlink()
         sys.exit("배포하면 안 되는 것이 있어 지웠습니다:\n  " + "\n  ".join(bad + [f"모르는 파일 {n}" for n in extra]))
     print(f"원본 데이터 조각 {tried}개가 공개 파일 {len(files)}개에 없음" if tried else "private/ELCID가 없어 원본 데이터가 섞였는지는 확인하지 못함")
-    if a.personal:
-        made.append(OUT / f"개인용-배포금지-elcid-{version}.apk")
-        shutil.copyfile(apk / "personal/release/app-personal-release.apk", made[2])
     for f in made:
         print(f"{f.relative_to(ROOT)}  {f.stat().st_size / 1e6:.1f}MB")
 
