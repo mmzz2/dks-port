@@ -17,7 +17,10 @@
 #include "../compat/audio.h"
 #include "../compat/dos.h"
 #include "../game/game.h"
+#include "font.h"
 #include "gamepad.h"
+#include "glyphs.h"
+#include "settings.h"
 #include "touch.h"
 
 namespace fs = std::filesystem;
@@ -25,6 +28,7 @@ namespace fs = std::filesystem;
 namespace {
 constexpr u64 MS = 1000000;
 constexpr u64 REFRESH = 14286000;  // 원본 화면의 주사 주기 (70Hz)
+constexpr int BANKS = 4;            // 저장 다섯 칸의 묶음
 constexpr int VIEW_H = 480;        // 640×350을 4:3으로 보인다
 
 // SDL 스캔코드 → BIOS 코드. shift는 보지 않는다
@@ -57,6 +61,11 @@ u16 biosCode(SDL_Scancode s) {
     return 0;
 }
 
+// 글꼴 번호 → 유니코드 (tools/assets/glyphs.txt)
+const char* const GLYPHS =
+#include "glyphs.inc"
+    ;
+
 struct Restart {};  // 처음부터 다시 시작한다
 
 struct App : Host {
@@ -70,7 +79,14 @@ struct App : Host {
     // 화면. 게임 스레드가 보이는 페이지를 색까지 입혀 복사해 둔다
     std::mutex frameLock;
     std::vector<u32> frame = std::vector<u32>(SCREEN_W * SCREEN_H);
-    bool fresh = false;
+    bool fresh = false, covered = false;
+    std::vector<u32> front;                 // 글자를 덮은 픽셀
+    std::vector<GlyphWatch::Mark> marks;    // 고해상도로 그릴 글자
+    GlyphWatch glyphs;
+
+    Settings settings;
+    Panel panel;
+    std::vector<u8> firstSaves;  // 원본 폴더에 있던 LBR3
 
     std::mutex inputLock;
     std::deque<u16> keys;
@@ -94,13 +110,13 @@ struct App : Host {
     int place = -1;
 
     // 게임 스레드만 쓴다
-    u64 base = SDL_GetTicksNS(), copied = 0, flipped = 0;
+    u64 due = SDL_GetTicksNS(), due4 = 0, lastUs = 0, copied = 0, flipped = 0;  // due: 가상 시계 lastUs에 해당하는 실제 시각
 
     // 게임 스레드가 자주 지나는 곳. 앱이 뒤로 가 있으면 여기서 멈춘다
     void checkpoint() {
-        if (paused) {
+        if (paused || panel.open) {
             std::unique_lock<std::mutex> g(pauseLock);
-            pauseEnd.wait(g, [&] { return !paused || quit; });
+            pauseEnd.wait(g, [&] { return (!paused && !panel.open) || quit; });
         }
         if (quit) throw Quit();
         if (restart.exchange(false)) throw Restart();
@@ -115,12 +131,36 @@ struct App : Host {
             paused = on;
         }
         pauseEnd.notify_all();
-        if (stream) on ? SDL_PauseAudioStreamDevice(stream) : SDL_ResumeAudioStreamDevice(stream);
+        pauseSound();
         if (on) writeState();
         std::lock_guard<std::mutex> g(inputLock);
+        dropInput();
+    }
+    void pauseSound() {
+        if (stream) paused || panel.open ? SDL_PauseAudioStreamDevice(stream) : SDL_ResumeAudioStreamDevice(stream);
+    }
+    void dropInput() {
         keys.clear(), held = clicked = 0, pad.release();
         padFinger = buttonFinger = 0, down = 0, tapped = false;
     }
+    // 주 스레드에서 inputLock을 잡고 부른다
+    void showPanel(bool on) {
+        {
+            std::lock_guard<std::mutex> g(pauseLock);
+            panel.open = on;
+        }
+        pauseEnd.notify_all();
+        pauseSound(), dropInput();
+    }
+    void panelKey(u16 k) {
+        if (panel.key(k, settings)) settings.save(settingsFile());
+        if (!panel.open) showPanel(false);
+    }
+    void panelTap(float x, float y) {
+        if (panel.tap(x, y, settings)) settings.save(settingsFile());
+        if (!panel.open) showPanel(false);
+    }
+    fs::path settingsFile() const { return saveDir / "settings.txt"; }
     void stop() {
         {
             std::lock_guard<std::mutex> g(pauseLock);
@@ -147,14 +187,25 @@ struct App : Host {
         const u8* v = M.vram + (M.visiblePage & 1) * PAGE_PIXELS;
         std::lock_guard<std::mutex> g(frameLock);
         for (int i = 0; i < SCREEN_W * SCREEN_H; i++) frame[i] = colors[v[i]];
+        if (settings[Settings::FONT]) glyphs.find(v, colors, frame.data(), front, marks, covered);
+        else marks.clear(), covered = false;
         fresh = true;
+    }
+    // 게임을 몇 배로 돌릴지. ×2한 정수
+    int speed() const {
+        if (v::ftcheck == 1) return settings.battleSpeed();
+        return gWaiting.kind == Waiting::Walk || gWaiting.kind == Waiting::World ? settings.walkSpeed() : settings.storySpeed();
     }
     // 가상 시계 M.us가 실제 시계를 앞서지 않게 기다린다. 많이 밀렸으면 따라잡으려 하지 않는다
     void sync() {
         checkpoint();
-        u64 now = SDL_GetTicksNS(), due = base + M.us * 1000;
+        const int fast = speed();
+        due4 += (M.us - lastUs) * 2000, lastUs = M.us;
+        due += due4 / u64(fast), due4 %= u64(fast);
+        u64 now = SDL_GetTicksNS();
         if (now - copied >= 8 * MS || (due > now && due - now >= 4 * MS)) copyFrame(), now = SDL_GetTicksNS();
-        if (now > due + 50 * MS) base += now - due;
+        if (now > due + 50 * MS) due = now;
+        if (fast > 2 && due < now + MS) return;  // 1ms보다 짧게는 정확히 쉴 수 없으니 모아서 쉰다
         while (due > now) {
             SDL_DelayNS(std::min<u64>(due - now, 50 * MS));
             checkpoint();
@@ -165,10 +216,10 @@ struct App : Host {
     void poll() override { M.us += 1000, sync(); }
     // 원본은 그리는 데 시간이 걸려 화면 전환이 주사보다 빠를 수 없었다. 지금은 순식간이라 한 주기를 보장한다
     void pageShown() override {
-        const u64 now = SDL_GetTicksNS(), next = flipped + REFRESH;
+        const u64 now = SDL_GetTicksNS(), next = flipped + REFRESH * 2 / u64(speed());
         if (now < next) {
             SDL_DelayPrecise(next - now);
-            base += next - now;
+            due += next - now;
         }
         flipped = SDL_GetTicksNS();
         copyFrame();
@@ -197,6 +248,8 @@ struct App : Host {
     // 게임이 커서를 옮길 때 실제 마우스는 건드리지 않는다. 다음에 마우스를 움직이면 그 자리로 온다
     void mouseMove(i16 x, i16 y) override { std::lock_guard<std::mutex> g(inputLock); mx = x, my = y; }
 
+    void glyph(int id, int x, int y, const u16* rows, bool done) override { glyphs.drawn(id, x, y, rows, done); }
+
     void song(const u8* p, int loops) override { audio->song(p, loops); }
     void songStop() override { audio->songStop(); }
     void songVolume(int v) override { audio->songVolume(v); }
@@ -206,7 +259,8 @@ struct App : Host {
     // 원본 폴더는 건드리지 않고 저장 폴더에 쓴다
     void fileWritten(const std::string& name) override {
         const auto& d = gFiles[name];
-        const fs::path to = saveDir / name, tmp = saveDir / (name + ".tmp");
+        const std::string as = name == "LBR3" ? bankFile(settings.bank) : name;
+        const fs::path to = saveDir / as, tmp = saveDir / (as + ".tmp");
         std::ofstream out(tmp, std::ios::binary);
         out.write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size()));
         out.close();
@@ -214,8 +268,23 @@ struct App : Host {
         if (out) fs::rename(tmp, to, ec);
         if (!out || ec) fatal("저장하지 못했습니다: %s", to.u8string().c_str());
     }
+    // 첫 묶음은 원본과 같은 이름이다
+    static std::string bankFile(int bank) { return bank ? "LBR3-" + std::to_string(bank + 1) : "LBR3"; }
+    std::vector<u8> bankData(int bank) const {
+        std::ifstream in(saveDir / bankFile(bank), std::ios::binary);
+        std::vector<u8> d{std::istreambuf_iterator<char>(in), {}};
+        if (d.size() >= firstSaves.size()) return d;
+        return bank ? blankSaves(firstSaves) : firstSaves;
+    }
+    int bank(int to, int& count) override {
+        count = BANKS;
+        if (to >= 0 && to < BANKS && to != settings.bank) gFiles["LBR3"] = bankData(to), settings.bank = to, settings.save(settingsFile());
+        return settings.bank;
+    }
+    // loadGame이 원본 폴더를 읽은 뒤에 부른다
     void loadSaves() {
         std::error_code ec;
+        firstSaves = gFiles["LBR3"];
         for (auto& e : fs::directory_iterator(saveDir, ec)) {
             auto it = gFiles.find(e.path().filename().u8string());
             if (it == gFiles.end() || !e.is_regular_file()) continue;
@@ -223,6 +292,17 @@ struct App : Host {
             std::vector<u8> d{std::istreambuf_iterator<char>(in), {}};
             if (d.size() >= it->second.size()) it->second = std::move(d);
         }
+        // 마지막에 쓴 묶음. 비어 있으면 저장이 있는 묶음
+        auto used = [&](int b) {
+            const std::vector<u8> d = bankData(b);
+            for (size_t i = 1; i < 10 && i < d.size(); i += 2)
+                if (d[i]) return true;
+            return false;
+        };
+        int now = std::min<int>(settings.bank, BANKS - 1);
+        for (int b = 0; b < BANKS && !used(now); b++)
+            if (used(b)) now = b;
+        settings.bank = now, gFiles["LBR3"] = bankData(now);
     }
 
     // ── 진행 보존 ──
@@ -322,9 +402,11 @@ struct App : Host {
             if (f.fingerID == buttonFinger) buttonFinger = 0, down = 0;
         }
     }
-    static void openMenu() {
+    void openMenu() {
 #ifdef SDL_PLATFORM_ANDROID
         SDL_SendAndroidMessage(0x8000, 0);  // GameActivity.onUnhandledMessage
+#else
+        showPanel(true);
 #endif
     }
 
@@ -334,11 +416,39 @@ struct App : Host {
     }
     void tick() {
         std::lock_guard<std::mutex> g(inputLock);
-        pad.tick([&](u16 k, bool again) { press(k, again); });
+        const int fast = panel.open || (now.kind != Waiting::Walk && now.kind != Waiting::World) ? 2 : settings.walkSpeed();
+        pad.tick([&](u16 k, bool again) { panel.open ? panelKey(k) : press(k, again); }, fast);
+        // 키보드의 되풀이는 운영체제가 정해, 빨리 걸을 때는 따라오지 못한다
+        if (fast > 2 && !panel.open && SDL_GetTicks() - arrowAt > 220) {
+            const bool* on = SDL_GetKeyboardState(nullptr);
+            for (SDL_Scancode s : {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT})
+                if (on[s]) {
+                    press(biosCode(s), true);
+                    break;
+                }
+        }
     }
+    u64 arrowAt = 0;
     void event(const SDL_Event& e, SDL_Window* window) {
         std::lock_guard<std::mutex> g(inputLock);
-        pad.event(e, confirmKey(), cancelKey(), [&](u16 k, bool again) { press(k, again), touch.shown = false; });
+        const bool shut = !panel.open;
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) return showPanel(shut);
+        pad.event(e, shut ? confirmKey() : u16(0x3920), shut ? cancelKey() : u16(0x011B), [&](u16 k, bool again) {
+            shut ? press(k, again) : panelKey(k);
+            touch.shown = false;
+        });
+        if (!shut) {
+            if (e.type == SDL_EVENT_FINGER_DOWN) {
+                int w = 1, h = 1;
+                SDL_GetWindowSizeInPixels(window, &w, &h);
+                panelTap(e.tfinger.x * w, e.tfinger.y * h);
+            } else if (e.type == SDL_EVENT_KEY_DOWN) panelKey(biosCode(e.key.scancode));
+            else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !SDL_GetHintBoolean(SDL_HINT_MOUSE_TOUCH_EVENTS, false)) panelTap(e.button.x * density, e.button.y * density);
+            else if (e.type == SDL_EVENT_QUIT) stop();
+            return;
+        }
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F1) return showPanel(true);
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) arrowAt = SDL_GetTicks();
         switch (e.type) {
             case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_CANCELED: {
                 int w = 1, h = 1;
@@ -379,15 +489,38 @@ void SDLCALL feed(void* user, SDL_AudioStream* stream, int need, int) {
     for (; need > 0; need -= int(sizeof b)) static_cast<Audio*>(user)->render(b, 1024), SDL_PutAudioStreamData(stream, b, sizeof b);
 }
 
+// 주사선. 원본의 한 줄마다 아래쪽을 어둡게 한다
+void drawLines(SDL_Renderer* r, SDL_Texture*& t, const SDL_FRect& at) {
+    float w = 0, h = 0;
+    const int need = std::max(1, int(at.h));
+    if (t) SDL_GetTextureSize(t, &w, &h);
+    if (int(h) != need) {
+        if (t) SDL_DestroyTexture(t);
+        t = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, need);
+        if (!t) return;
+        std::vector<u32> px(size_t(need), 0);
+        // 화면의 픽셀이 한 줄에 둘이 안 되면 무늬가 어긋나 보이므로 두 줄을 하나로 친다
+        const float rows = need >= SCREEN_H * 2 ? SCREEN_H : SCREEN_H / 2;
+        for (int y = 0; y < need; y++) px[size_t(y)] = u32(110 * (.5f + .5f * std::cos((y + .5f) * rows / need * 2 * SDL_PI_F))) << 24;
+        SDL_UpdateTexture(t, nullptr, px.data(), 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    }
+    SDL_RenderTexture(r, t, nullptr, &at);
+}
+
 int run(int argc, char** argv) {
     std::string data, save;
-    int stopAfter = 0;
+    int stopAfter = 0, width = 1280, height = 960;
+    std::string script, shots;
     bool touchTest = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (i + 1 < argc && a == "--data") data = argv[++i];
         else if (i + 1 < argc && a == "--save") save = argv[++i];
         else if (i + 1 < argc && a == "--stop-after") stopAfter = SDL_atoi(argv[++i]);  // 점검용(ms)
+        else if (i + 1 < argc && a == "--script") script = argv[++i];  // 점검용: "ms:키" 를 공백으로 이은 것. shot은 --shots 폴더에 화면을 남긴다
+        else if (i + 1 < argc && a == "--shots") shots = argv[++i];
+        else if (i + 1 < argc && a == "--size") sscanf(argv[++i], "%dx%d", &width, &height);  // 점검용
         else if (a == "--touch") touchTest = true;  // 점검용: 마우스를 손가락으로 친다
         else fatal("사용법: dks [--data 원본 폴더] [--save 저장 폴더]");
     }
@@ -410,6 +543,7 @@ int run(int argc, char** argv) {
     app.saveDir = fs::u8path(save);
     std::error_code ec;
     fs::create_directories(app.saveDir, ec);
+    app.settings.load(app.settingsFile());
     app.loadSaves();
     app.audio = std::make_unique<Audio>();
     gHost = &app;
@@ -428,7 +562,7 @@ int run(int argc, char** argv) {
 #else
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
 #endif
-    if (!SDL_CreateWindowAndRenderer("엘시드", 1280, 960, flags, &window, &renderer)) fatal("창: %s", SDL_GetError());
+    if (!SDL_CreateWindowAndRenderer("엘시드", width, height, flags, &window, &renderer)) fatal("창: %s", SDL_GetError());
     SDL_SetRenderVSync(renderer, 1);
     // 그림의 자리와 화면 단추의 자리를 창에 맞춘다
     auto layout = [&] {
@@ -445,12 +579,21 @@ int run(int argc, char** argv) {
 #else
     app.touch.shown = touchTest;
 #endif
-    SDL_Texture* texture = nullptr;
+    SDL_Texture *texture = nullptr, *front = nullptr, *lines = nullptr;
+    Font letters;
+    if (!letters.load(renderer)) fatal("글꼴 파일(NanumMyeongjo-ExtraBold.ttf)을 읽지 못했습니다");
+    const std::vector<u32> codes = decodeUtf8(GLYPHS);
+    std::vector<GlyphWatch::Mark> marks;
+    bool covered = false;
     const std::vector<u8> font = gFiles["RPGTXT.FNT"];
     auto makeTexture = [&] {
         if (texture) SDL_DestroyTexture(texture);
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
-        if (texture) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
+        if (front) SDL_DestroyTexture(front);
+        front = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+        if (front) SDL_SetTextureBlendMode(front, SDL_BLENDMODE_BLEND);
+        if (lines) SDL_DestroyTexture(lines), lines = nullptr;
+        letters.free();
         app.touch.load(renderer, font);
         std::lock_guard<std::mutex> g(app.frameLock);
         app.fresh = true;
@@ -482,7 +625,7 @@ int run(int argc, char** argv) {
                 if (!loadGame(data, failure)) break;
                 app.loadSaves();
                 M.startTime = u32(time(nullptr));
-                app.base = SDL_GetTicksNS();
+                app.due = SDL_GetTicksNS(), app.lastUs = M.us, app.due4 = 0, app.glyphs.clear();
             }
         }
         done = true;
@@ -501,16 +644,56 @@ int run(int argc, char** argv) {
         if (stopAfter && SDL_GetTicks() > u64(stopAfter)) app.stop();
         {
             std::lock_guard<std::mutex> g(app.frameLock);
-            if (app.fresh && texture) SDL_UpdateTexture(texture, nullptr, app.frame.data(), SCREEN_W * 4), app.fresh = false;
+            if (app.fresh && texture) {
+                SDL_UpdateTexture(texture, nullptr, app.frame.data(), SCREEN_W * 4), app.fresh = false;
+                marks = app.marks, covered = app.covered;
+                if (covered && front) SDL_UpdateTexture(front, nullptr, app.front.data(), SCREEN_W * 4);
+            }
         }
         layout();
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        if (texture) SDL_RenderTexture(renderer, texture, nullptr, &app.picture);
+        const SDL_FRect& at = app.picture;
+        const int filter = app.settings[Settings::FILTER];
+        for (SDL_Texture* t : {texture, front})
+            if (t) SDL_SetTextureScaleMode(t, filter == 1 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_PIXELART);
+        if (texture) SDL_RenderTexture(renderer, texture, nullptr, &at);
+        const float kx = at.w / SCREEN_W, ky = at.h / SCREEN_H;
+        for (const auto& m : marks) {
+            if (m.id < 0 || size_t(m.id) >= codes.size()) continue;
+            auto put = [&](u32 c, int dx) { letters.cell(codes[size_t(m.id)], at.x + (m.x + dx) * kx, at.y + m.y * ky, m.center, m.top, m.bottom, kx, ky, {u8(c >> 16), u8(c >> 8), u8(c), 255}); };
+            if (m.shadow) put(m.shadow, 1);
+            put(m.color, 0);
+        }
+        if (covered && front) SDL_RenderTexture(renderer, front, nullptr, &at);
+        if (filter == 2) drawLines(renderer, lines, at);
         {
             std::lock_guard<std::mutex> g(app.inputLock);
             app.touch.mode(app.now.kind);
-            app.touch.draw(renderer, app.now.x >= 5, app.pad.direction(), app.down);
+            if (app.panel.open) {
+                int w = 1, h = 1;
+                SDL_GetRenderOutputSize(renderer, &w, &h);
+                app.panel.draw(renderer, letters, app.settings, float(w), float(h));
+            } else app.touch.draw(renderer, app.now.x >= 5, app.pad.direction(), app.down);
+        }
+        // 점검용 대본
+        while (!script.empty()) {
+            unsigned long long ms;
+            char what[32];
+            int used = 0;
+            if (sscanf(script.c_str(), " %llu:%31s%n", &ms, what, &used) != 2) {
+                script.clear();
+                break;
+            }
+            if (SDL_GetTicks() < ms) break;
+            script.erase(0, size_t(used));
+            if (!strcmp(what, "shot")) {
+                if (SDL_Surface* s = SDL_RenderReadPixels(renderer, nullptr)) SDL_SaveBMP(s, (shots + "/" + std::to_string(ms) + ".bmp").c_str()), SDL_DestroySurface(s);
+                continue;
+            }
+            SDL_Event k{};
+            k.type = SDL_EVENT_KEY_DOWN, k.key.scancode = SDL_GetScancodeFromName(what);
+            SDL_PushEvent(&k);
         }
         if (!SDL_RenderPresent(renderer) || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) SDL_Delay(10);
     }
@@ -520,8 +703,8 @@ int run(int argc, char** argv) {
     SDL_RemoveEventWatch(App::watch, &app);
     if (stream) SDL_DestroyAudioStream(stream), stream = nullptr;  // app.audio보다 먼저
     if (!failure.empty()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "엘시드", failure.c_str(), window);
-    app.touch.free();
-    SDL_DestroyTexture(texture), SDL_DestroyRenderer(renderer), SDL_DestroyWindow(window);
+    app.touch.free(), letters.free();
+    SDL_DestroyTexture(lines), SDL_DestroyTexture(front), SDL_DestroyTexture(texture), SDL_DestroyRenderer(renderer), SDL_DestroyWindow(window);
     printf("%.1f초 동안 실행\n", double(M.us) / 1e6);
     return failure.empty() ? 0 : 3;
 }
@@ -537,6 +720,12 @@ extern "C" JNIEXPORT void JNICALL Java_dev_dksport_elcid_GameActivity_nativeMute
 }
 extern "C" JNIEXPORT void JNICALL Java_dev_dksport_elcid_GameActivity_nativeRestart(JNIEnv*, jclass) {
     if (App* a = gApp) a->restart = true;
+}
+extern "C" JNIEXPORT void JNICALL Java_dev_dksport_elcid_GameActivity_nativeSettings(JNIEnv*, jclass) {
+    if (App* a = gApp) {
+        std::lock_guard<std::mutex> g(a->inputLock);
+        a->showPanel(true);
+    }
 }
 #endif
 

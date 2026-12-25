@@ -49,7 +49,7 @@ u16 fightai(i16 who) {
     // 원본은 번호에서 1을 빼지 않아 다음 기술의 비용을 본다
     auto afford = [&](int slot) {
         const Spell& s = spell(v::GP(who)[slot]);
-        return cur(who, 0) >= u16(s.hp) && cur(who, 1) >= u16(s.mp);
+        return (unhurt(who) || cur(who, 0) >= u16(s.hp)) && (freeMagic(who) || cur(who, 1) >= u16(s.mp));
     };
     int slot = dice < 4 ? gpai(who, 1, 0) : -1;
     if (slot >= 0 && afford(slot)) return v::GP(who)[slot];
@@ -193,6 +193,7 @@ i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 wh
         else if (hp < 0) {
             if (v::sexs(target, 12).max == 2) hp /= 2;  // 방어
             if (nature == 2 && o[6] == 1) hp = 0;
+            if (gCheat.hit10 && ally(who) && !ally(target)) hp = i16(std::max<int>(hp * 10, -30000));
             sexscc(target, 0, hp);
         }
     }
@@ -203,6 +204,7 @@ i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 wh
         else hit = tcRand() % 100 < 10;
         if (o[0] == 1) hit = 0;
         if (target == 0 && what == 14) hit = 0;
+        if (what == 20 && unhurt(target)) hit = 0;
     }
     // 해로운 효과는 두 사람의 마법력만큼 덜하다. 공격이면 원본이 음수를 부호 없이 나눠 큰 수가 되는 것도 그대로 둔다
     auto weaken = [&](u16 by) {
@@ -237,13 +239,15 @@ i16 killai(i16 who, i16 target, i16 hp, i16 effect, i16 kind, i16 nature, i16 wh
         if (effect > 0 && life.cur <= 0) {
             life.cur = i16(u16(life.max) / 3);
             if (v::ftcheck == 1) redraw(target, 6);
-        } else if (effect < 0 && u16(life.cur) <= 250) {
+        } else if (effect < 0 && u16(life.cur) <= 250 && !unhurt(target)) {
             effect = life.cur;
             life.cur = i16(life.cur * (1 - hit));
         }
     } else if (what == 21) {  // 체력 빼앗기
         if (hp < 0) {
-            v::sexs(who, 0).cur -= i16(hp * hit);
+            Stat& mine = v::sexs(who, 0);
+            if (gCheat.hit10 && ally(who)) mine.cur = i16(std::max<int>(mine.cur, std::min<int>(mine.max, mine.cur - hp * hit)));  // 넘치면 죽은 것이 된다
+            else mine.cur -= i16(hp * hit);
             v::gcho = hp, effect = 0;
             showAmount(v::fitxy[who].x, v::fitxy[who].y + 20, hp, 11);
         }

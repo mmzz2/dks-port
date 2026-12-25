@@ -154,6 +154,13 @@ struct ScriptHost : Host {
     bool resume(std::vector<u8>& s) override { return !resumeFrom.empty() && (s = resumeFrom, true); }
     void walking() override { if (keepWalked) walked = stateSave(); }
     bool keepWalked = false;
+    int banks = 1, bankNow = 0;
+    std::map<int, std::vector<u8>> bankData;
+    int bank(int to, int& count) override {
+        count = banks;
+        if (to >= 0 && to != bankNow) bankData[bankNow] = gFiles["LBR3"], bankNow = to, gFiles["LBR3"] = bankData.count(to) ? bankData[to] : blankSaves(gFiles["LBR3"]);
+        return bankNow;
+    }
     void mouseMove(i16 x, i16 y) override { M.mouseX = x, M.mouseY = y; }
 };
 
@@ -238,6 +245,12 @@ static int run(int argc, char** argv) {
             std::ifstream in(std::filesystem::u8path(next()), std::ios::binary);
             host.resumeFrom.assign(std::istreambuf_iterator<char>(in), {});
         }
+        else if (a == "--cheat") {
+            const std::string c = next();
+            for (auto [n, p] : {std::pair{"unhurt", &gCheat.unhurt}, {"mana", &gCheat.freeMagic}, {"exp", &gCheat.exp10}, {"gold", &gCheat.gold10}, {"hit", &gCheat.hit10}, {"fewer", &gCheat.fewer}})
+                if (c == n) *p = true;
+        }
+        else if (a == "--banks") host.banks = atoi(next().c_str());
         else if (a == "--resume-out") resumeOut = next(), host.keepWalked = true;  // 끝났을 때 앱이 남길 상태
         else if (a == "--state") state = next();  // --state-out으로 저장한 데서 시작 (original과 verify만)
         else if (a == "--battle") sscanf(next().c_str(), "%d,%d", &formation, &battleMode);  // 상태를 불러와 이 전투만 돌린다
@@ -310,6 +323,7 @@ static int run(int argc, char** argv) {
     }
     printf("끝 %llums, 그림 %d장\n", (unsigned long long)M.us / 1000, host.shots);
     if (release && formation < 0) printf("맵 %d, 단계 %d\n", v::opwt, v::progress);
+    if (gCheat.fewer || getenv("DKS_COUNT")) printf("조우 %d/%d\n", gEncounters, gSteps);
     for (auto& [addr, n] : gCallCounts) printf("call %05x %d\n", addr, n);
     if (mode == Mode::Verify) reportCoverage();
     return gMismatches ? 1 : 0;

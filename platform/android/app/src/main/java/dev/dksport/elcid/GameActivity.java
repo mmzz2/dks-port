@@ -10,15 +10,22 @@ import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
 
 /** 게임 화면. 네이티브 코드(libmain.so)의 main을 부른다. */
 public class GameActivity extends SDLActivity {
     private static final int MENU = 0x8000;  // 화면의 ≡ 단추
-    private static final int EXPORT = 7001, IMPORT = 7002;
+    private static final int EXPORT = 7000, IMPORT = 7100;  // 여기에 묶음 번호를 더한다
 
     private static native void nativeMute(boolean on);
     private static native void nativeRestart();
+    private static native void nativeSettings();
 
     private final AudioManager.OnAudioFocusChangeListener focus = change -> {
         if (mBrokenLibraries) return;
@@ -62,13 +69,15 @@ public class GameActivity extends SDLActivity {
     @Override
     protected boolean onUnhandledMessage(int command, Object param) {
         if (command != MENU) return false;
-        CharSequence[] items = {getString(R.string.menu_export), getString(R.string.menu_import), getString(R.string.menu_title), getString(R.string.menu_quit)};
+        CharSequence[] items = {getString(R.string.menu_settings), getString(R.string.menu_export), getString(R.string.menu_import), getString(R.string.menu_title), getString(R.string.menu_licenses), getString(R.string.menu_quit)};
         new AlertDialog.Builder(this)
             .setTitle(R.string.app_name)
             .setItems(items, (d, which) -> {
-                if (which == 0) exportSave();
-                else if (which == 1) confirm(R.string.import_confirm, () -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT), IMPORT));
-                else if (which == 2) confirm(R.string.title_confirm, GameActivity::nativeRestart);
+                if (which == 0) nativeSettings();
+                else if (which == 1) exportSave();
+                else if (which == 2) importSave();
+                else if (which == 3) confirm(R.string.title_confirm, GameActivity::nativeRestart);
+                else if (which == 4) licenses();
                 else finish();
             })
             .setNegativeButton(R.string.menu_back, null)
@@ -83,13 +92,43 @@ public class GameActivity extends SDLActivity {
     }
 
     private void exportSave() {
-        if (!GameData.save(this).exists()) toast(getString(R.string.export_none));
-        else pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, GameData.SAVE), EXPORT);
+        List<Integer> banks = new ArrayList<>();
+        for (int i = 0; i < GameData.BANKS; i++) if (GameData.save(this, i).exists()) banks.add(i);
+        if (banks.isEmpty()) toast(getString(R.string.export_none));
+        else chooseBank(R.string.export_which, banks, bank -> pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, GameData.SAVE), EXPORT + bank));
+    }
+
+    private void importSave() {
+        List<Integer> banks = new ArrayList<>();
+        for (int i = 0; i < GameData.BANKS; i++) banks.add(i);
+        chooseBank(R.string.import_which, banks, bank -> {
+            Runnable go = () -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT), IMPORT + bank);
+            if (GameData.save(this, bank).exists() || bank == 0) confirm(R.string.import_confirm, go);
+            else go.run();
+        });
+    }
+
+    private void chooseBank(int title, List<Integer> banks, IntConsumer then) {
+        CharSequence[] names = new CharSequence[banks.size()];
+        for (int i = 0; i < names.length; i++) names[i] = getString(R.string.bank, banks.get(i) + 1);
+        new AlertDialog.Builder(this).setTitle(title)
+            .setItems(names, (d, which) -> then.accept(banks.get(which)))
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void licenses() {
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(getAssets().open("THIRD-PARTY.txt"), StandardCharsets.UTF_8))) {
+            for (String line; (line = in.readLine()) != null; ) text.append(line).append('\n');
+        } catch (IOException e) {
+            text.append(e.getMessage());
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.menu_licenses).setMessage(text).setPositiveButton(android.R.string.ok, null).show();
     }
 
     private void pick(Intent intent, int request) {
         try {
-            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE).setType(request == EXPORT ? "application/octet-stream" : "*/*"), request);
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE).setType(request < IMPORT ? "application/octet-stream" : "*/*"), request);
         } catch (android.content.ActivityNotFoundException e) {
             toast(getString(R.string.no_picker));
         }
@@ -99,14 +138,15 @@ public class GameActivity extends SDLActivity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         Uri uri = data == null ? null : data.getData();
-        if ((request != EXPORT && request != IMPORT) || result != RESULT_OK || uri == null) return;
+        boolean export = request >= EXPORT && request < EXPORT + GameData.BANKS, bringIn = request >= IMPORT && request < IMPORT + GameData.BANKS;
+        if ((!export && !bringIn) || result != RESULT_OK || uri == null) return;
         try {
-            if (request == EXPORT) GameData.exportSave(this, uri);
+            if (export) GameData.exportSave(this, request - EXPORT, uri);
             else {
-                GameData.importSave(this, uri);
+                GameData.importSave(this, request - IMPORT, uri);
                 nativeRestart();
             }
-            toast(getString(request == EXPORT ? R.string.export_done : R.string.import_done));
+            toast(getString(export ? R.string.export_done : R.string.import_done));
         } catch (GameData.NotSave e) {
             toast(getString(R.string.import_bad));
         } catch (IOException | RuntimeException e) {

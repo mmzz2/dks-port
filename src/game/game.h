@@ -1,5 +1,7 @@
 // 옮긴 게임 함수. 이름은 원본과 같다
 #pragma once
+#include <algorithm>
+#include <atomic>
 #include <initializer_list>
 
 #include "vars.h"
@@ -10,8 +12,20 @@ struct Waiting {
     i16 x = 0, y = 0, rows = 0, w = 0, x2 = 0, y2 = 0, rows2 = 0, w2 = 0;  // List와 Bag은 고를 줄의 자리, Command는 x에 인물, Target은 x에 고른 상대
 };
 extern Waiting gWaiting;
+// 치트. 원본에 없고, 모두 꺼져 있으면 원본과 똑같이 돈다. 설정 화면이 다른 스레드에서 바꾼다
+struct Cheat {
+    std::atomic<bool> unhurt{false}, freeMagic{false}, exp10{false}, gold10{false}, hit10{false}, fewer{false};
+    bool scripted = false;  // 져야 이야기가 이어지는 전투. 무적이면 끝나지 않을 수 있어 이때만 듣지 않는다
+};
+extern Cheat gCheat;
+inline bool ally(int who) { return who >= 0 && who < 5; }
+inline bool unhurt(int who) { return gCheat.unhurt && !gCheat.scripted && ally(who); }
+inline bool freeMagic(int who) { return gCheat.freeMagic && ally(who); }
+bool encounter(bool met, u32 dice);  // 걷다가 적을 만났는가. dice가 같으면 같은 주사위다
+extern int gSteps, gEncounters;  // 적이 나올 수 있는 걸음과 만난 횟수 (점검용)
 std::vector<u8> stateSave();                 // 맵에서 걷는 중의 진행. 저장 한 칸과 같은 내용이다
 bool stateLoad(const std::vector<u8>& d);
+std::vector<u8> blankSaves(std::vector<u8> lbr3);  // 다섯 칸을 비운 LBR3
 void putglyphs(std::initializer_list<i16> glyphs, i16 x, i16 y, i8 color);
 struct WaitFor {
     Waiting outer = gWaiting;

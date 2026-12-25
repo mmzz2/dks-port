@@ -12,12 +12,16 @@ static void putglyph(i16 glyph, int col, i16 y, i8 color, i8 shadow) {
     tcFseek(v::fpfont, u16(glyph * 30), 0);
     u8* bits = v::fxt + 2;
     tcFread(bits, 30, 1, v::fpfont);
+    u16 rows[15];
+    for (int r = 0; r < 15; r++) rows[r] = u16(bits[r * 2] << 8 | bits[r * 2 + 1]);
+    gHost->glyph(glyph, col * 8 - 1, y, rows, false);
     if (shadow)  // 흰 글자를 먼저 찍고, 왼쪽으로 한 픽셀 옮겨 본래 색을 덮는다
         for (int r = 0; r < 15; r++)
             for (int k = 0; k < 2; k++) vgaWrite(u16(y * 80 + col + r * 80 + k), bits[r * 2 + k]);
     for (int n = 0; n < 30; n++)
         for (int b = 0; b < 8; b++)
             if (bits[n] >> (7 - b) & 1) putpixel(i16(col * 8 + b + (n & 1) * 8 - 1), i16(n / 2 + y), color);
+    gHost->glyph(glyph, col * 8 - 1, y, rows, true);
 }
 
 // 원본에 없는 글. 글꼴 번호로 적고 -1은 빈칸

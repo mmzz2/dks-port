@@ -100,8 +100,12 @@ void ss123(i16 x, i16 y, u16 num, i8 fixed, i8 color, i8 digits, i8 shadow) {
         if (started || d[i] || i == 4) {
             FP glyph = v::ssf(u16(d[i] * 0x20 + 0x224A));
             if (shadow < 2) bar(x, y, x + 15, y + 20);
-            else if (shadow == 2) putmark(x + 1, y, glyph, 0);
+            u16 rows[15];
+            for (int r = 0; r < 15; r++) rows[r] = u16(~(glyph[2 + r * 2] << 8 | glyph[3 + r * 2]));
+            gHost->glyph(14 + d[i], x, y, rows, false);  // 글꼴의 숫자는 14번부터다
+            if (shadow == 2) putmark(x + 1, y, glyph, 0);
             putmark(x, y, glyph, color);
+            gHost->glyph(14 + d[i], x, y, rows, true);
             started = true;
             if (fixed == 0) x += 16;
         }
@@ -304,6 +308,11 @@ bool stateLoad(const std::vector<u8>& d) {
     return true;
 }
 
+std::vector<u8> blankSaves(std::vector<u8> d) {
+    std::fill(d.begin(), d.begin() + std::min<size_t>(d.size(), 7510), u8(0));  // 그 뒤는 힌트와 암호표다
+    return d;
+}
+
 // LBR3. mode 0 저장, 1 불러오기, 2 저장 칸 목록(비었으면 -1), 3 다음에 할 일을 일러 주는 말, 4 암호 문제, 5 인물 그림 여섯
 i16 saveload(i16 slot, i16 mode) {
     FP f = tcFopen("lbr3", "rb+");
@@ -355,15 +364,24 @@ i16 saveload(i16 slot, i16 mode) {
     return slot;
 }
 
+// 제목 줄에 적는 묶음 번호의 자리. x는 창 안의 왼쪽
+static i16 bankX(i16 x, int i) { return i16(x + 136 + i * 24); }
+
 // load 1 불러오기, 0 저장. 마쳤으면 -1, 그만두면 1
 i16 saveloadwin(i16 load, i16 x, i16 y, i16 must) {
-    if (saveload(0, 2) == -1 && load == 1) {
+    int banks = 1;
+    const int before = gHost->bank(-1, banks);  // 원본에는 다섯 칸 한 묶음뿐이다
+    if (saveload(0, 2) == -1 && load == 1 && banks == 1) {
         speak_w(400, 200, 0, 0, 0x1D0, 11, 1);
         delay(800);
         return 1;
     }
+    const FP save = v::bak[0] + 0x2124;
+    i16 slot;
+again:
     window_p(x - 16, y - 30, x + 248, y + 200);
     txtput(0x1AD - load, x, y - 20, i8(4 - load), 0);
+    for (int i = 0, now = gHost->bank(-1, banks); banks > 1 && i < banks; i++) putglyphs({i16(15 + i)}, bankX(x, i), y - 20, i == now ? 14 : 8);
     for (int i = 0; i < 5; i++) {
         i16 top = i16(i * 40 + y);
         if (!v::saves[i * 2 + 1]) {
@@ -375,11 +393,15 @@ i16 saveloadwin(i16 load, i16 x, i16 y, i16 must) {
         txtput(0x1CE, x + 136, top + 10, 5, 1);
         ss123(x + 184, top + 10, u16(i8(v::saves[i * 2 + 1])), 1, 11, 2, 1);
     }
-    const FP save = v::bak[0] + 0x2124;
-    i16 slot;
     for (;;) {
         slot = saveloadspop(x + 80, y + 10, load, must);
+        if (slot < -1) {  // 다른 묶음
+            gHost->bank(-2 - slot, banks);
+            saveload(0, 2);
+            goto again;
+        }
         if (slot == -1 && must != 1) {
+            gHost->bank(before, banks);
             pagecopy(0, 0, 0, 1);
             return 1;
         }
@@ -402,24 +424,50 @@ i16 saveloadwin(i16 load, i16 x, i16 y, i16 must) {
     return -1;
 }
 
-// 저장 다섯 칸 가운데 하나를 고른다. 취소는 -1
+// 저장 다섯 칸 가운데 하나를 고른다. 취소는 -1, 묶음 n으로 바꾸려면 -2 - n
 i16 saveloadspop(i16 x, i16 y, i16 load, i16 must) {
     const WaitFor waiting({Waiting::List, x, y, 5});  // 너비 0: 방향키 한 번에 한 칸(40픽셀)씩
     v::x = x, v::y = y;
     i16 slot = 0;
+    int banks = 1;
+    const int bank = gHost->bank(-1, banks);
+    // 제목 줄의 번호를 눌렀으면 그 묶음
+    auto turned = [&](int px, int py) {
+        for (int i = 0; i < banks; i++)
+            if (py >= y - 40 && py < y - 10 && px >= bankX(x - 80, i) - 4 && px < bankX(x - 80, i) + 20) return i;
+        return bank;
+    };
     v::mok = 0, v::key = 0;
     moput_1();
     while (load >= 0) {
         v::px = v::x, v::py = v::y;
         a_men();
+        if (banks > 1) {
+            int to = bank;
+            if (v::key == 0x4B00) to = (bank + banks - 1) % banks;
+            else if (v::key == 0x4D00) to = (bank + 1) % banks;
+            else if (v::mok == 1 && int(v::y) < y - 10) to = turned(v::x, v::y), v::mok = 0;
+            if (to != bank) {
+                v::x = v::px, v::y = v::py;
+                cursorOff();
+                return i16(-2 - to);
+            }
+        }
         v::x = v::px;
         if (v::y > v::py && slot < 4) v::y = v::py + 40, slot++;
         else if (v::y < v::py && slot > 0) v::y = v::py - 40, slot--;
         else v::y = v::py;
-        if (i16 tx, ty; gHost->tap(tx, ty) && ty >= y - 10 && ty < y + 190) {  // 누른 칸으로 가고, 이미 거기면 고른다
-            const i16 to = i16((ty - y + 10) / 40);
-            if (to == slot) v::mok = 1;
-            slot = to, v::y = u16(y + to * 40);
+        if (i16 tx, ty; gHost->tap(tx, ty)) {  // 누른 칸으로 가고, 이미 거기면 고른다
+            if (const int to = turned(tx, ty); to != bank) {
+                v::x = v::px, v::y = v::py;
+                cursorOff();
+                return i16(-2 - to);
+            }
+            if (ty >= y - 10 && ty < y + 190) {
+                const i16 to = i16((ty - y + 10) / 40);
+                if (to == slot) v::mok = 1;
+                slot = to, v::y = u16(y + to * 40);
+            }
         }
         if (v::mouins) samuxy(v::x, v::y);
         if (v::py != v::y) putimage(v::px, v::py, v::bak[1], COPY_PUT), cursor();

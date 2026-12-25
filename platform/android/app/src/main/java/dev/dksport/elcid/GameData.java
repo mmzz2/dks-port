@@ -38,6 +38,8 @@ final class GameData {
     static final class NotSave extends IOException {}
 
     static final String SAVE = "LBR3";
+    /** 저장 다섯 칸의 묶음 수. main_sdl.cpp의 BANKS와 같다. */
+    static final int BANKS = 4;
     /** 세이브 파일의 앞부분만 저장 다섯 칸이고, 뒤는 게임이 읽기만 하는 자료다. */
     private static final int SLOTS = 7510;
 
@@ -49,21 +51,21 @@ final class GameData {
 
     static File saves(Context c) { return new File(c.getFilesDir(), "save"); }
 
-    /** 게임 안에서 한 번이라도 저장하면 생긴다. */
-    static File save(Context c) { return new File(saves(c), SAVE); }
+    /** 그 묶음에 한 번이라도 저장하면 생긴다. bank는 0부터. */
+    static File save(Context c, int bank) { return new File(saves(c), bank == 0 ? SAVE : SAVE + "-" + (bank + 1)); }
 
     /** 원본 게임에서도 그대로 쓸 수 있는 LBR3 파일로 내보낸다. */
-    static void exportSave(Context c, Uri to) throws IOException {
+    static void exportSave(Context c, int bank, Uri to) throws IOException {
         byte[] d;
-        try (InputStream in = new FileInputStream(save(c))) { d = read(in); }
+        try (InputStream in = new FileInputStream(save(c, bank))) { d = read(in); }
         try (OutputStream out = c.getContentResolver().openOutputStream(to, "wt")) {
             if (out == null) throw new IOException(SAVE);
             out.write(d);
         }
     }
 
-    /** 다른 LBR3의 저장 다섯 칸을 가져온다. 쓰던 것은 LBR3.old로 남긴다. */
-    static void importSave(Context c, Uri from) throws IOException {
+    /** 다른 LBR3의 저장 다섯 칸을 가져온다. 쓰던 것은 이름 끝에 .old를 붙여 남긴다. */
+    static void importSave(Context c, int bank, Uri from) throws IOException {
         byte[] d, base;
         try (InputStream in = c.getContentResolver().openInputStream(from)) {
             if (in == null) throw new IOException(SAVE);
@@ -72,10 +74,10 @@ final class GameData {
         try (InputStream in = new FileInputStream(new File(folder(c), SAVE))) { base = read(in); }
         if (d.length != base.length) throw new NotSave();
         for (int i = SLOTS; i < d.length; i++) if (d[i] != base[i]) throw new NotSave();  // 뒷부분은 어느 LBR3나 같다
-        File to = save(c), tmp = new File(saves(c), SAVE + ".tmp");
+        File to = save(c, bank), tmp = new File(saves(c), SAVE + ".tmp");
         if (!saves(c).isDirectory() && !saves(c).mkdirs()) throw new IOException(saves(c).getPath());
         try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(d); }
-        if (to.exists() && !to.renameTo(new File(saves(c), SAVE + ".old"))) throw new IOException(to.getPath());
+        if (to.exists() && !to.renameTo(new File(saves(c), to.getName() + ".old"))) throw new IOException(to.getPath());
         if (!tmp.renameTo(to)) throw new IOException(to.getPath());
     }
 

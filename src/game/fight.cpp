@@ -12,6 +12,7 @@ void fitxyss() {
 
 // 능력치를 delta만큼 바꾸고 실제로 바뀐 양을 돌려준다. 체력과 마력(0, 1)은 최대치까지, 나머지는 두 배까지 오른다
 i16 sexscc(i16 who, i16 k, i16 delta) {
+    if (k == 0 && delta < 0 && unhurt(who)) return 0;
     Stat& s = v::sexs(who, k);
     i16 old = s.cur, next = i16(old + delta);
     if (delta < 1) {
@@ -198,7 +199,7 @@ u16 moho_p(i16 n, i16 who, i8 mode) {
             tcFread(reinterpret_cast<u8*>(v::sexs_p), 4, 2, f);
             tcFseek(f, 29, 1);
             v::sexs_p[4] = tcGetw(f), v::sexs_p[5] = tcGetw(f);
-            if (v::sexs_p[1] <= v::sexs(who, 1).cur || who < 0) sexscc(who, 1, -v::sexs_p[1]), sexscc(who, 0, -v::sexs_p[0]), r = 1;
+            if (v::sexs_p[1] <= v::sexs(who, 1).cur || who < 0 || freeMagic(who)) sexscc(who, 1, freeMagic(who) ? i16(0) : i16(-v::sexs_p[1])), sexscc(who, 0, -v::sexs_p[0]), r = 1;
         }
     }
     tcFclose(f);
@@ -242,6 +243,8 @@ i16 moho_pp(i16 n, i16 who, i16 target) {
     }
     if (m.usableNow < 0) return fail();
     v::gcho = m.size, v::sobys = u8(m.all);
+    if (freeMagic(who)) m.cost[1] = 0;
+    if (unhurt(who)) m.cost[0] = 0;
     if (i16(v::sexs(who, 1).cur - m.cost[1]) < 0 || i16(v::sexs(who, 0).cur - m.cost[0]) < 0) return speak_w(320, 30, 0, 0, 0x33, 11, 1), fail();
     sexscc(who, 0, -m.cost[0]);
     sexscc(who, 1, -m.cost[1]);

@@ -45,9 +45,9 @@ public:
     }
     // 방향을 누르고 있으면 되풀이한다
     template <class Push>
-    void tick(Push push) {
+    void tick(Push push, int fast = 2) {  // fast: 되풀이를 몇 배로 할지(×2한 정수)
         const u64 now = SDL_GetTicks();
-        if (dir && now >= next) push(arrow(dir), true), next = now + REPEAT;
+        if (dir && now >= next) push(arrow(dir), true), next = now + REPEAT * 2 / u64(fast);
     }
     void release() { pressed = finger = 0, sx = sy = 0, dir = 0; }
     // 화면의 방향패드. 1 위, 2 아래, 4 왼쪽, 8 오른쪽, 0 뗌

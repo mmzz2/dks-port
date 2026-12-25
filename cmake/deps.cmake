@@ -26,6 +26,27 @@ else()
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
+# 파일 하나를 받아 둔다
+function(dks_file name url hash)
+  set(to ${CMAKE_SOURCE_DIR}/work/third_party/dl/${name})
+  if(NOT EXISTS ${to})
+    file(DOWNLOAD ${url} ${to} EXPECTED_HASH SHA256=${hash} TLS_VERIFY ON)
+  endif()
+  file(SHA256 ${to} have)
+  if(NOT have STREQUAL hash)
+    message(FATAL_ERROR "해시가 다릅니다: ${to}")
+  endif()
+endfunction()
+
+# 고해상도 글꼴 (OFL-1.1)과 그것을 읽는 stb_truetype (MIT 또는 퍼블릭 도메인)
+set(STB 9f755b604db3492df2cbeb39bf84b81e3e3932e3)
+set(FONTS f12cf9db03e887b61a34ead809ec1b632bd013b5)
+dks_file(stb_truetype.h https://raw.githubusercontent.com/nothings/stb/${STB}/stb_truetype.h
+  428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
+dks_file(NanumMyeongjo-ExtraBold.ttf https://raw.githubusercontent.com/google/fonts/${FONTS}/ofl/nanummyeongjo/NanumMyeongjo-ExtraBold.ttf
+  60c0077fce069ba90ae97c0a3679f6eb3712e0ca637bdd0c15b72d335ec46db7)
+set(DKS_DL ${CMAKE_SOURCE_DIR}/work/third_party/dl)
+
 # SDL3 (zlib). Windows는 미리 빌드된 개발 묶음을, 안드로이드는 Gradle이 넘겨주는 AAR을 쓴다
 if(MSVC)
   set(SDL 3.4.22)

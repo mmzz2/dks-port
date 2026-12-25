@@ -317,7 +317,7 @@ u16 walk_0(u16 map) {
             if (v::rate) {
                 tcSrand(seed());
                 v::dice = u8(tcRand() % 100);
-                if (i8(v::dice) <= v::rate) {
+                if (encounter(i8(v::dice) <= v::rate, tcTime())) {
                     v::ftcheck = 1;
                     tcSrand(seed());
                     v::lunix[1] = i16(tcRand() % 10 + v::enemySet * 10);
@@ -487,7 +487,7 @@ u16 walk_1(u16 map) {
             if (v::migi != 0x3F00) {
                 const u8 land = v::puter[3][u16(v::xy)];  // 땅의 종류마다 적이 나올 확률이 다르다
                 v::dice = u8(tcRand() % 100);
-                if (i8(v::dice) <= ds<u8>(u16(0x164 + land)) - 1) {
+                if (encounter(i8(v::dice) <= ds<u8>(u16(0x164 + land)) - 1, u32(gSteps))) {
                     v::ftcheck = 1;
                     tcSrand(seed());
                     v::lunix[1] = i16(tcRand() % 10 + (land - 1) * 10 + 500);
@@ -499,6 +499,18 @@ u16 walk_1(u16 map) {
         v::time2 = u16(v::time1 - v::time0);
     }
     return leave();
+}
+
+bool encounter(bool met, u32 dice) {
+    static bool skip = false;
+    static u32 skipped = 0;
+    gSteps++;
+    if (!met) return false;
+    if (gCheat.fewer) {  // 두 번에 한 번은 지나친다. 맵의 주사위는 1초 동안 같은 값이라, 지나친 1초는 끝까지 지나친다
+        if (skip && dice == skipped) return false;
+        if ((skip = !skip)) return skipped = dice, false;
+    }
+    return ++gEncounters, true;
 }
 
 // 독에 걸린 인물은 걸을 때마다 체력이 2씩 준다. 모두 쓰러지면 -1

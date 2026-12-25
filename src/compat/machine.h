@@ -93,6 +93,10 @@ struct Host {
     virtual bool tap(i16& /*x*/, i16& /*y*/) { return false; }  // 화면을 직접 눌렀다. 커서를 한 칸씩 옮기는 곳(전투 대상, 저장 칸)에서만 읽는다
     virtual void walking() {}                              // 맵에서 입력을 기다린다. 이때의 상태는 언제든 저장해도 된다
     virtual bool resume(std::vector<u8>& /*state*/) { return false; }  // 지난번에 walking에서 남긴 상태
+    // 저장 다섯 칸의 묶음. to(0부터)로 바꾸고 지금 묶음을 돌려준다. 음수면 바꾸지 않는다. count는 묶음의 수
+    virtual int bank(int /*to*/, int& count) { return count = 1, 0; }
+    // 글자를 찍기 직전과 직후(done)에 부른다. rows는 16픽셀 폭의 줄마다 색을 칠할 비트, 자리는 activePage의 왼쪽 위
+    virtual void glyph(int /*id*/, int /*x*/, int /*y*/, const u16* /*rows*/, bool /*done*/) {}
     virtual void over(bool /*won*/) {}                     // 결말을 보았거나 게임오버로 멈춰 있다. 제목으로 돌아가려면 예외를 던진다
 };
 extern Host* gHost;

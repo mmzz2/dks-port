@@ -6,7 +6,9 @@ def out = new File(repo, 'work/android')
 layout.buildDirectory = new File(out, 'app')
 
 def sdl = file('../.sdl/SDL3-3.4.22.aar')
-if (!sdl.exists()) throw new GradleException('SDL이 없습니다. tools/android.py로 빌드하세요')
+// tools/android.py가 넣어 둔 글꼴과 라이선스
+def shared = file('../.sdl/assets')
+if (!sdl.exists() || !new File(shared, 'THIRD-PARTY.txt').exists()) throw new GradleException('SDL이 없습니다. tools/android.py로 빌드하세요')
 
 // 개인판에 넣을 원본 게임 파일. private/의 다른 것(서명 키 등)이 섞이지 않게 ELCID만 복사한다
 abstract class GameData extends DefaultTask {
@@ -22,6 +24,14 @@ def gameData = tasks.register('gameData', GameData) {
     from = new File(repo, 'private/ELCID')
 }
 
+// 판 번호는 CMakeLists.txt에 적은 것을 쓴다
+def ver = (new File(repo, 'CMakeLists.txt').text =~ /project\(dks VERSION (\d+)\.(\d+)\.(\d+)/)[0].tail().collect { it as int }
+
+// 배포용 서명 키. git에 넣지 않는 private/에 둔다 (tools/android.py --make-key)
+def keyFile = new File(repo, 'private/android/keystore.properties')
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
 android {
     namespace = 'dev.dksport.elcid'
     compileSdk = 36
@@ -30,14 +40,24 @@ android {
         applicationId = 'dev.dksport.elcid'
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = '0.1'
+        versionCode = ver[0] * 10000 + ver[1] * 100 + ver[2]
+        versionName = ver.join('.')
         ndk { abiFilters 'arm64-v8a', 'x86_64' }  // x86_64는 에뮬레이터용
         externalNativeBuild { cmake {
             arguments '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
             targets 'dks'
         } }
     }
+    signingConfigs {
+        if (keyFile.exists()) dks {
+            storeFile = new File(keyFile.parentFile, key.storeFile)
+            storePassword = key.storePassword
+            keyAlias = key.keyAlias
+            keyPassword = key.storePassword
+        }
+    }
+    buildTypes { release { if (keyFile.exists()) signingConfig = signingConfigs.dks } }
+    sourceSets { main { assets.srcDirs += shared } }
     flavorDimensions = ['data']
     productFlavors {
         personal { dimension 'data' }                             // 개인판: 원본 데이터 포함. 배포하지 않는다

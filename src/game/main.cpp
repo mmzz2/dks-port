@@ -1,5 +1,8 @@
 #include "game.h"
 
+Cheat gCheat;
+int gSteps = 0, gEncounters = 0;
+
 // 지난번에 꺼진 곳이 남아 있으면 이어서 할지 묻는다. 원본에는 없다
 static bool resumed() {
     std::vector<u8> state;

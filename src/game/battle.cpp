@@ -172,14 +172,18 @@ void endknchi() {
     msetactivepage(1 - v::page);
     for (i16 i = 1; i < 5; i++) setvisualpage(i), delay(400);  // 만세
     exp = u16(exp / count + 1);
+    if (gCheat.exp10) exp = u16(std::min<int>(exp * 10, 0xFFFF));
+    if (gCheat.gold10) v::xyluni[0] = u16(std::min<int>(v::xyluni[0] * 10, 0xFFFF));
     sexwintxt(320, 30, 0x195, exp, 800, 0x1A3, 0, 0);
     sexwintxt(320, 30, 0x196, v::xyluni[0], 800, 0x1A2, 0, 0);
-    moneysup(i16(v::xyluni[0]));
+    if (gCheat.gold10) v::moneys = i16(std::min<int>(u16(v::moneys) + v::xyluni[0], 0xFFFF));
+    else moneysup(i16(v::xyluni[0]));
     if (item && (tcRand() % 100 < 15 || boss == 1)) sexwintxt(320, 30, 0x29, 0, 800, 0, i16(item + 99), 0), bagload(item, 1);
     for (i16 i = 0; i < 5; i++) {
         if (!alive(i)) continue;
         Stat& level = v::sexs(i, 10);  // max는 다음 레벨까지, cur는 모은 경험치
-        level.cur += i16(exp);
+        if (gCheat.exp10) level.cur = i16(std::min<int>(u16(level.cur) + exp, 0xFFFF));
+        else level.cur += i16(exp);
         while (u16(level.cur) >= u16(level.max) && v::OP(i)[4] != 98) playsong(1, v::bigptr3), knkngi(i);
     }
 }
@@ -491,7 +495,9 @@ i16 fight(i16 n, i16 mode) {
     else {
         load_fight(n);
         v::xyluni[0] = 0;
+        gCheat.scripted = mode == 1;
         r = fight_pop();
+        gCheat.scripted = false;
         if (r == 3 && !met && n == 255) {
             sexwintxt(320, 30, 0x1A1, 0, 1000, 0, 0x14C, 0);
             gpin(2, 0x4D);
