@@ -440,7 +440,9 @@ void endlove() {
     covdlm(0x58);
     // 원본은 마지막 화면에서 끝없이 멈춘다. 여기서는 키를 누르면 게임을 끝낸다
     keyFlush();
+    const WaitFor waiting({Waiting::Key});
     biosKey();
+    gHost->over(true);
     throw Quit{};
 }
 

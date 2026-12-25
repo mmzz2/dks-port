@@ -295,6 +295,27 @@ def traps():
     return ok
 
 
+def resuming():
+    """앱이 남긴 진행에서 이어하면 불러오기로 시작한 것과 같은 상태가 되는지 본다"""
+    exe, bad = ROOT / "work/build/dks_dev.exe", []
+    jobs = [j for j in JOBS if j["name"].startswith(("walk_", "boat_", "edge_"))]
+
+    def one(j):
+        f, a, b = (OUT / f"resume_{j['name']}.{x}" for x in ("lbr3", "a", "b"))
+        saves.make(f, j["slot"], **{k: dict(v) if k == "pokes" else v for k, v in j["save"].items()})
+        subprocess.run([exe, "--release", "--nofight", "--lbr3", f, "--keys", BOOT, "--limit", "49000", "--resume-out", a], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([exe, "--release", "--nofight", "--resume", a, "--keys", "3000:down 3400:space", "--limit", "12000", "--resume-out", b], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        same = a.stat().st_size > 1000 and a.read_bytes() == b.read_bytes()
+        for x in (f, a, b):
+            x.unlink()
+        return same
+
+    with ThreadPoolExecutor(4) as ex:
+        bad = [j["name"] for j, same in zip(jobs, ex.map(one, jobs)) if not same]
+    print(f"이어하기: {len(jobs)}곳 가운데 {len(jobs) - len(bad)}곳 같음 {bad or ''}")
+    return not bad
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--full", action="store_true")
@@ -341,6 +362,7 @@ def main():
     with ThreadPoolExecutor(a.jobs) as ex:
         saved = None if a.names or a.only else ex.submit(saving)
         freed = None if a.names or a.only else ex.submit(traps)
+        resumed = None if a.names or a.only else ex.submit(resuming)
         for j, code, out in ex.map(run, jobs):
             u = re.search(r"불리지 않음:(.*)", out)
             if u:
@@ -354,7 +376,7 @@ def main():
     if a.times:
         print(*(f"{s}초 {n}" for s, n in sorted(took, reverse=True)[:25]), sep="\n")
     print(f"{len(jobs)}개 가운데 {bad}개 실패 ({time.time() - t:.0f}초)")
-    return int(bad > 0 or saved is not None and not (saved.result() and freed.result()))
+    return int(bad > 0 or saved is not None and not (saved.result() and freed.result() and resumed.result()))
 
 
 if __name__ == "__main__":

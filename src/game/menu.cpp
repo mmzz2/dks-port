@@ -270,6 +270,40 @@ static const Field saved[] = {{0x910, 2, 130}, {0xC2A, 1, 100}, {0xD06, 1, 40}, 
                               {0x404, 1, 20}, {0x716, 1, 256}, {0x308C, 2, 15}, {0x8B8, 1, 10}, {0xDBA, 2, 4},
                               {0x905, 1, 5}, {0x38E, 1, 2}, {0x512, 2, 256}};
 
+// 앱이 꺼질 때를 위한 저장. 원본의 저장과 같은 값을 따로 담는다
+template <class F>
+static void eachSaved(F f) {
+    f(&v::daitay, 1), f(&v::daitaybk, 1), f(&v::mes, 1);
+    for (u16 at : {0x384, 0x386, 0xC28, 0x90C, 0x31FC, 0x3280}) f(&ds<u8>(at), 2);  // mdaly, sdaly, moneys, gofaxy, keyss, nokey
+    for (const Field& s : saved) f(&ds<u8>(s.at), s.size * s.count);
+}
+static u32 checksum(const u8* p, size_t n) {
+    u32 h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+std::vector<u8> stateSave() {
+    const u16 cell = u16(v::b * v::d + v::a + v::d * 5 + 7);
+    std::vector<u8> d = {'D', 'K', 'S', '1', u8(cell), u8(cell >> 8)};
+    eachSaved([&](const void* p, int n) { d.insert(d.end(), static_cast<const u8*>(p), static_cast<const u8*>(p) + n); });
+    const u32 h = checksum(d.data(), d.size());
+    for (int i = 0; i < 4; i++) d.push_back(u8(h >> i * 8));
+    return d;
+}
+bool stateLoad(const std::vector<u8>& d) {
+    size_t size = 10;
+    eachSaved([&](void*, int n) { size += size_t(n); });
+    if (d.size() != size || memcmp(d.data(), "DKS1", 4)) return false;
+    const u32 h = checksum(d.data(), size - 4);
+    for (int i = 0; i < 4; i++)
+        if (d[size - 4 + i] != u8(h >> i * 8)) return false;
+    const u8* p = d.data() + 6;
+    eachSaved([&](void* to, int n) { memcpy(to, p, size_t(n)), p += n; });
+    v::aa = i16(rd16(&d[4]));
+    ds<u8>(0x731) = 2;  // 불러오기(saveload)도 그렇게 한다
+    return true;
+}
+
 // LBR3. mode 0 저장, 1 불러오기, 2 저장 칸 목록(비었으면 -1), 3 다음에 할 일을 일러 주는 말, 4 암호 문제, 5 인물 그림 여섯
 i16 saveload(i16 slot, i16 mode) {
     FP f = tcFopen("lbr3", "rb+");
@@ -382,6 +416,11 @@ i16 saveloadspop(i16 x, i16 y, i16 load, i16 must) {
         if (v::y > v::py && slot < 4) v::y = v::py + 40, slot++;
         else if (v::y < v::py && slot > 0) v::y = v::py - 40, slot--;
         else v::y = v::py;
+        if (i16 tx, ty; gHost->tap(tx, ty) && ty >= y - 10 && ty < y + 190) {  // 누른 칸으로 가고, 이미 거기면 고른다
+            const i16 to = i16((ty - y + 10) / 40);
+            if (to == slot) v::mok = 1;
+            slot = to, v::y = u16(y + to * 40);
+        }
         if (v::mouins) samuxy(v::x, v::y);
         if (v::py != v::y) putimage(v::px, v::py, v::bak[1], COPY_PUT), cursor();
         if ((v::mok == 2 || v::key == v::nokey) && must != 1) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 7. 모양을 오려 주지 않으므로 네모난 그림 그대로다 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/icon_back" />
+    <item android:drawable="@drawable/icon_front" />
+</layer-list>

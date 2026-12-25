@@ -8,6 +8,27 @@ static u16 messageRange(i16 msg, u16& end) {
     return from;
 }
 
+static void putglyph(i16 glyph, int col, i16 y, i8 color, i8 shadow) {
+    tcFseek(v::fpfont, u16(glyph * 30), 0);
+    u8* bits = v::fxt + 2;
+    tcFread(bits, 30, 1, v::fpfont);
+    if (shadow)  // 흰 글자를 먼저 찍고, 왼쪽으로 한 픽셀 옮겨 본래 색을 덮는다
+        for (int r = 0; r < 15; r++)
+            for (int k = 0; k < 2; k++) vgaWrite(u16(y * 80 + col + r * 80 + k), bits[r * 2 + k]);
+    for (int n = 0; n < 30; n++)
+        for (int b = 0; b < 8; b++)
+            if (bits[n] >> (7 - b) & 1) putpixel(i16(col * 8 + b + (n & 1) * 8 - 1), i16(n / 2 + y), color);
+}
+
+// 원본에 없는 글. 글꼴 번호로 적고 -1은 빈칸
+void putglyphs(std::initializer_list<i16> glyphs, i16 x, i16 y, i8 color) {
+    int col = x / 8;
+    for (i16 g : glyphs) {
+        if (g >= 0) putglyph(g, col, y, color, 1);
+        col += 2;
+    }
+}
+
 // 메시지 한 개. 글자 코드 0은 줄 바꿈, 1은 빈칸, 10은 주인공 이름, 11부터 글꼴 번호 + 10
 void txtput(i16 msg, i16 x, i16 y, i8 color, i8 shadow) {
     u16 end;
@@ -23,15 +44,7 @@ void txtput(i16 msg, i16 x, i16 y, i8 color, i8 shadow) {
             i16 glyph = i16(c - 10);
             if (c == 10) glyph = v::mstname[name], name = (name + 1) & 3;
             if (glyph < 0) continue;
-            tcFseek(v::fpfont, u16(glyph * 30), 0);
-            u8* bits = v::fxt + 2;
-            tcFread(bits, 30, 1, v::fpfont);
-            if (shadow)  // 흰 글자를 먼저 찍고, 왼쪽으로 한 픽셀 옮겨 본래 색을 덮는다
-                for (int r = 0; r < 15; r++)
-                    for (int k = 0; k < 2; k++) vgaWrite(u16(y * 80 + col + r * 80 + k), bits[r * 2 + k]);
-            for (int n = 0; n < 30; n++)
-                for (int b = 0; b < 8; b++)
-                    if (bits[n] >> (7 - b) & 1) putpixel(i16(col * 8 + b + (n & 1) * 8 - 1), i16(n / 2 + y), color);
+            putglyph(glyph, col, y, color, shadow);
         }
         col += 2;
     }

@@ -53,6 +53,7 @@ void kans0() {
     v::pd_a = 0;
     v::pd_b = 0;
     v::lovepd = 0;
+    const WaitFor waiting({Waiting::Key});
     biosKey();
 }
 

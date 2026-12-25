@@ -6,10 +6,13 @@
 
 // 게임이 지금 어떤 입력을 기다리는지. 원본에는 없으며, 게임의 동작에는 쓰지 않는다 (개발용 자동 플레이, 터치 화면의 단추)
 struct Waiting {
-    enum Kind : i16 { None, Walk, World, List, Bag, Spells, Command, Order, Target, Text, Auto } kind;
-    i16 x, y, rows, w, x2, y2, rows2, w2;  // List와 Bag은 고를 줄의 자리, Command는 x에 인물, Target은 x에 고른 상대
+    enum Kind : i16 { None, Walk, World, List, Bag, Spells, Command, Order, Target, Text, Auto, Key } kind = None;
+    i16 x = 0, y = 0, rows = 0, w = 0, x2 = 0, y2 = 0, rows2 = 0, w2 = 0;  // List와 Bag은 고를 줄의 자리, Command는 x에 인물, Target은 x에 고른 상대
 };
 extern Waiting gWaiting;
+std::vector<u8> stateSave();                 // 맵에서 걷는 중의 진행. 저장 한 칸과 같은 내용이다
+bool stateLoad(const std::vector<u8>& d);
+void putglyphs(std::initializer_list<i16> glyphs, i16 x, i16 y, i8 color);
 struct WaitFor {
     Waiting outer = gWaiting;
     WaitFor(const Waiting& w) { gWaiting = w; }

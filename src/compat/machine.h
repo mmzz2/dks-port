@@ -73,6 +73,7 @@ struct Fatal { std::string text; };  // 계속할 수 없는 오류
 [[noreturn]] void fatal(const char* fmt, ...);  // Fatal을 던진다
 
 // ── 플랫폼이 제공 ──
+// 원본에 없는 것(tap 아래)의 기본값은 아무 일도 하지 않아, 원본과 비교할 때는 영향이 없다
 struct Host {
     virtual ~Host() = default;
     virtual void wait(int ms) = 0;                   // M.us는 이미 지나간 뒤의 시각
@@ -89,6 +90,10 @@ struct Host {
     virtual void voice(const u8*) {}
     virtual void voiceStop() {}
     virtual void fileWritten(const std::string& /*name*/) {}  // 게임이 쓴 파일을 닫았다. 내용은 gFiles에 있다
+    virtual bool tap(i16& /*x*/, i16& /*y*/) { return false; }  // 화면을 직접 눌렀다. 커서를 한 칸씩 옮기는 곳(전투 대상, 저장 칸)에서만 읽는다
+    virtual void walking() {}                              // 맵에서 입력을 기다린다. 이때의 상태는 언제든 저장해도 된다
+    virtual bool resume(std::vector<u8>& /*state*/) { return false; }  // 지난번에 walking에서 남긴 상태
+    virtual void over(bool /*won*/) {}                     // 결말을 보았거나 게임오버로 멈춰 있다. 제목으로 돌아가려면 예외를 던진다
 };
 extern Host* gHost;
 extern bool gMute;       // 비교 실행 중에는 소리와 화면 알림을 내보내지 않는다

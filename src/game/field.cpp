@@ -240,6 +240,7 @@ u16 walk_0(u16 map) {
         v::mlx = v::x, v::mly = v::y;
         xys();
         v::time0 = u16(biosTicks());
+        gHost->walking();
         a_men();
         if (menu(i16(map), next)) return leave();
         if (v::mok == 8 || v::mok == 9) music(v::mok == 9);
@@ -432,6 +433,7 @@ u16 walk_1(u16 map) {
                 v::gofaxy = v::xy;
             }
         } else if (boat == 1 && !onBoat()) boat = 0;
+        gHost->walking();
         a_men();
         if (menu(i16(map), next)) return leave();
         if (v::mok == 8 || v::mok == 9) music(v::mok == 9);
@@ -628,8 +630,10 @@ void gameover(i16 final) {
     colorp(16, 100, 0, 2);
     const i16 have = saveload(0, 2);
     dlkey(100);
-    if (final != 0 || have < 0)
-        for (;;) delay(100);  // 원본은 여기서 멈춘다
+    if (final != 0 || have < 0) {
+        const WaitFor waiting({Waiting::Key});
+        for (;;) delay(100), gHost->over(false);  // 원본은 여기서 멈춘다
+    }
     saveloadwin(1, 40, 50, 1);
     colorp(16, 0, 0, 2);
     pagecopy(0, 0, 0, 1);

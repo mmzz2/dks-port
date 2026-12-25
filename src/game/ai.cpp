@@ -365,6 +365,17 @@ i16 who_p(i16 backX, i16 backY, i16 n) {
             do at = at <= first ? last : at - 1;
             while (!there(at));
         }
+        if (i16 tx, ty; gHost->tap(tx, ty)) {  // 누른 인물을 가리키고, 이미 가리키고 있으면 고른다
+            int best = -1, dist = 1 << 30;
+            for (int i = 0; i < 11; i++) {
+                if ((i < 5 ? v::sexs(i, 0).max : v::sexs(i, 0).cur) <= 0) continue;
+                const int w = i < 5 ? 56 : rd16(v::ftr[i]), h = i < 5 ? 58 : rd16(v::ftr[i] + 2);
+                const int dx = tx - v::fitxy[i].x - w / 2, dy = ty - v::fitxy[i].y - h / 2, d = dx * dx + dy * dy;
+                if (abs(dx) < w / 2 + 24 && abs(dy) < h / 2 + 20 && d < dist) best = i, dist = d;
+            }
+            if (best == at) v::mok = 1;
+            else if (best >= 0) at = best, enemies = at >= 5;
+        }
         if (at != old) unpoint(old), point(at);
         if (v::mok == 1 || v::key == v::keyss) {
             v::gcho = i16(at);

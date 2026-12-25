@@ -150,6 +150,10 @@ struct ScriptHost : Host {
         x = M.mouseX, y = M.mouseY, b = M.mouseButtons;
         return !moves.empty();
     }
+    std::vector<u8> resumeFrom, walked;  // 이어하기로 시작할 상태와, 마지막으로 걷던 상태
+    bool resume(std::vector<u8>& s) override { return !resumeFrom.empty() && (s = resumeFrom, true); }
+    void walking() override { if (keepWalked) walked = stateSave(); }
+    bool keepWalked = false;
     void mouseMove(i16 x, i16 y) override { M.mouseX = x, M.mouseY = y; }
 };
 
@@ -193,7 +197,7 @@ static int run(int argc, char** argv) {
     int formation = -1, battleMode = 0;
     std::vector<std::array<int, 3>> casts;
     std::vector<std::pair<int, std::string>> pokes;
-    std::string dump, record;
+    std::string dump, record, resumeOut;
     std::vector<std::string> natives;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -230,6 +234,11 @@ static int run(int argc, char** argv) {
         else if (a == "--from") gVerifyFrom = strtoull(next().c_str(), nullptr, 10) * 1000;
         else if (a == "--state-out") gStateAt = strtoull(next().c_str(), nullptr, 10) * 1000, gStateOut = next();  // 시각과 파일
         else if (a == "--save-out") saveOut = next();  // 끝났을 때의 LBR3
+        else if (a == "--resume") {     // 앱의 이어하기처럼 이 상태에서 시작할지 묻는다
+            std::ifstream in(std::filesystem::u8path(next()), std::ios::binary);
+            host.resumeFrom.assign(std::istreambuf_iterator<char>(in), {});
+        }
+        else if (a == "--resume-out") resumeOut = next(), host.keepWalked = true;  // 끝났을 때 앱이 남길 상태
         else if (a == "--state") state = next();  // --state-out으로 저장한 데서 시작 (original과 verify만)
         else if (a == "--battle") sscanf(next().c_str(), "%d,%d", &formation, &battleMode);  // 상태를 불러와 이 전투만 돌린다
         else if (a == "--cast") {  // --battle의 편성에서 싸우는 대신 "기술,쓰는 사람,대상 ..."을 차례로 쓴다
@@ -294,6 +303,7 @@ static int run(int argc, char** argv) {
         auto put = [&](const void* p, size_t n) { f.write(static_cast<const char*>(p), std::streamsize(n)); };
         put(M.mem, sizeof M.mem), put(M.vram, sizeof M.vram), put(M.dac, sizeof M.dac), put(&M.us, sizeof M.us);
     }
+    if (!resumeOut.empty()) std::ofstream(std::filesystem::u8path(resumeOut), std::ios::binary).write(reinterpret_cast<const char*>(host.walked.data()), std::streamsize(host.walked.size()));
     if (!saveOut.empty()) {
         const auto& d = gFiles["LBR3"];
         std::ofstream(std::filesystem::u8path(saveOut), std::ios::binary).write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size()));

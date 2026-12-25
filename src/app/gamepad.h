@@ -49,7 +49,11 @@ public:
         const u64 now = SDL_GetTicks();
         if (dir && now >= next) push(arrow(dir), true), next = now + REPEAT;
     }
-    void release() { pressed = 0, sx = sy = 0, dir = 0; }
+    void release() { pressed = finger = 0, sx = sy = 0, dir = 0; }
+    // 화면의 방향패드. 1 위, 2 아래, 4 왼쪽, 8 오른쪽, 0 뗌
+    template <class Push>
+    void touch(int d, Push push) { finger = d, steer(push); }
+    int direction() const { return dir; }
 
 private:
     enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8 };
@@ -65,7 +69,8 @@ private:
     template <class Push>
     void steer(Push push) {
         int want = 0;
-        if (pressed) want = pressed & last ? last : pressed & -pressed;
+        if (finger) want = finger;
+        else if (pressed) want = pressed & last ? last : pressed & -pressed;
         else {
             const int ax = std::abs(sx), ay = std::abs(sy), lim = dir ? LEAVE : ENTER;
             const bool wasX = dir & (LEFT | RIGHT);
@@ -79,6 +84,6 @@ private:
         if (dir) push(arrow(dir), false), next = SDL_GetTicks() + FIRST;
     }
 
-    int pressed = 0, last = 0, dir = 0, sx = 0, sy = 0;
+    int finger = 0, pressed = 0, last = 0, dir = 0, sx = 0, sy = 0;
     u64 next = 0;
 };

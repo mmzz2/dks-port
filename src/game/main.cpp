@@ -1,5 +1,20 @@
 #include "game.h"
 
+// 지난번에 꺼진 곳이 남아 있으면 이어서 할지 묻는다. 원본에는 없다
+static bool resumed() {
+    std::vector<u8> state;
+    if (!gHost->resume(state)) return false;
+    barcopy();
+    window_p(224, 145, 416, 190);
+    putglyphs({92, 496, -1, 458, 344, 43, -1, 32, 153, 92, 88}, 232, 150, 11);  // 하던 곳에서 이어하기
+    putglyphs({136, 196, -1, 69, 229, 369, 241}, 232, 170, 12);                 // 처음 화면으로
+    colorp(16, 100, 0, 2);
+    const bool yes = yasno(232, 150, 2, 176, 1, 0, 0, 0, 0, 0) == 1;
+    colorp(16, 0, 0, 2);
+    barcopy();
+    return yes && stateLoad(state);
+}
+
 void gameMain() {
     v::bigptr0 = tcMalloc(64000);
     v::bigptr1 = tcMalloc(64000);
@@ -20,11 +35,15 @@ void gameMain() {
     get();
     speedtest();
     colorp(16, 0, 0, 0);
-    mfknew();
-    if (mimacheck() != 1) return;
-    hajiman();
+    const bool again = resumed();
+    i16 choice = 2;
+    if (!again) {
+        mfknew();
+        if (mimacheck() != 1) return;
+        hajiman();
+    }
     openpt(0, 2, v::bigptr2);
-    i16 choice = newgamecheck();
+    if (!again) choice = newgamecheck();
     if (v::progress == 0 && choice < 2) {
         sssp(0, 0, 0);
         openpt(0, 2, v::bigptr2);
