@@ -76,7 +76,9 @@ public:
             int least = 0;
             for (const Cell& c : here) {
                 const int n = missing(c, page, c.ink / 4);
-                if (n * 4 <= c.ink && (!best || n <= least)) best = &c, least = n;
+                if (n * 4 > c.ink) continue;
+                if (blurred(c, page)) continue;
+                if (!best || n <= least) best = &c, least = n;
             }
             if (best) shown.push_back({best, least});
         }
@@ -115,6 +117,17 @@ private:
         int n = 0;
         for (int i = 0; i < W * H && n <= most; i++) n += c.part[i] == 1 && page[(c.y + i / W) * SCREEN_W + c.x + i % W] != c.color;
         return n;
+    }
+    // 획 둘레가 글자색으로 바뀌었는지. 글자가 지워지고 그 자리에 글자색과 같은 바닥(사막 따위)이 드러나면 획의 픽셀만으로는 구별되지 않는다
+    static bool blurred(const Cell& c, const u8* page) {
+        int rim = 0, same = 0;
+        for (int i = 0; i < W * H; i++) {
+            if (c.part[i] == 1 || c.after[i] == c.color) continue;
+            const int col = i % W, row = i / W;
+            if (!((col && c.part[i - 1] == 1) || (col < W - 1 && c.part[i + 1] == 1) || (row && c.part[i - W] == 1) || (row < H - 1 && c.part[i + W] == 1))) continue;
+            rim++, same += page[(c.y + row) * SCREEN_W + c.x + col] == c.color;
+        }
+        return same * 4 > rim;
     }
     // 두 페이지 어디에도 없는 오래된 것을 버린다
     void prune() {
