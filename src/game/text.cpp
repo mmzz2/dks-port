@@ -8,10 +8,14 @@ static u16 messageRange(i16 msg, u16& end) {
     return from;
 }
 
+std::vector<u8> gGlyphs;
+std::atomic<bool> gNewGlyphs{false};
+
 static void putglyph(i16 glyph, int col, i16 y, i8 color, i8 shadow) {
     tcFseek(v::fpfont, u16(glyph * 30), 0);
     u8* bits = v::fxt + 2;
     tcFread(bits, 30, 1, v::fpfont);
+    if (gNewGlyphs && glyph >= 0 && size_t(glyph) * 30 + 30 <= gGlyphs.size()) memcpy(bits, gGlyphs.data() + glyph * 30, 30);
     u16 rows[15];
     for (int r = 0; r < 15; r++) rows[r] = u16(bits[r * 2] << 8 | bits[r * 2 + 1]);
     gHost->glyph(glyph, col * 8 - 1, y, rows, false);

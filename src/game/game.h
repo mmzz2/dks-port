@@ -27,6 +27,8 @@ extern int gSteps, gEncounters;  // 적이 나올 수 있는 걸음과 만난 �
 std::vector<u8> stateSave();                 // 맵에서 걷는 중의 진행. 저장 한 칸과 같은 내용이다
 bool stateLoad(const std::vector<u8>& d);
 std::vector<u8> blankSaves(std::vector<u8> lbr3);  // 다섯 칸을 비운 LBR3
+extern std::vector<u8> gGlyphs;        // RPGTXT.FNT 대신 쓸 글자 모양. 같은 번호에 30바이트씩
+extern std::atomic<bool> gNewGlyphs;   // 그것을 쓸지
 void putglyphs(std::initializer_list<i16> glyphs, i16 x, i16 y, i8 color);
 struct WaitFor {
     Waiting outer = gWaiting;

@@ -57,7 +57,10 @@ android {
         }
     }
     buildTypes { release { if (keyFile.exists()) signingConfig = signingConfigs.dks } }
-    sourceSets { main { assets.srcDirs += shared } }
+    sourceSets {
+        main { assets.srcDirs += shared }
+        personal { assets.srcDirs += file('../.sdl/assets-personal') }  // 저해상도 글꼴
+    }
     flavorDimensions = ['data']
     productFlavors {
         personal { dimension 'data' }                             // 개인판: 원본 데이터 포함. 배포하지 않는다

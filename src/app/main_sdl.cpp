@@ -187,7 +187,7 @@ struct App : Host {
         const u8* v = M.vram + (M.visiblePage & 1) * PAGE_PIXELS;
         std::lock_guard<std::mutex> g(frameLock);
         for (int i = 0; i < SCREEN_W * SCREEN_H; i++) frame[i] = colors[v[i]];
-        if (settings[Settings::FONT]) glyphs.find(v, colors, frame.data(), front, marks, covered);
+        if (settings.sharpFont()) glyphs.find(v, colors, frame.data(), front, marks, covered);
         else marks.clear(), covered = false;
         fresh = true;
     }
@@ -511,7 +511,7 @@ void drawLines(SDL_Renderer* r, SDL_Texture*& t, const SDL_FRect& at) {
 int run(int argc, char** argv) {
     std::string data, save;
     int stopAfter = 0, width = 1280, height = 960;
-    std::string script, shots;
+    std::string script, shots, pixelFont;
     bool touchTest = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -521,6 +521,7 @@ int run(int argc, char** argv) {
         else if (i + 1 < argc && a == "--script") script = argv[++i];  // 점검용: "ms:키" 를 공백으로 이은 것. shot은 --shots 폴더에 화면을 남긴다
         else if (i + 1 < argc && a == "--shots") shots = argv[++i];
         else if (i + 1 < argc && a == "--size") sscanf(argv[++i], "%dx%d", &width, &height);  // 점검용
+        else if (i + 1 < argc && a == "--glyphs") pixelFont = argv[++i];  // 개인판에 넣는 저해상도 글꼴 (tools/pixelfont.py)
         else if (a == "--touch") touchTest = true;  // 점검용: 마우스를 손가락으로 친다
         else fatal("사용법: dks [--data 원본 폴더] [--save 저장 폴더]");
     }
@@ -533,6 +534,14 @@ int run(int argc, char** argv) {
     std::string error;
     if (!loadGame(data, error)) fatal("%s", error.c_str());
     M.startTime = u32(time(nullptr));
+
+#ifdef SDL_PLATFORM_ANDROID
+    pixelFont = "GLYPHS.BIN";  // 개인판 APK에만 있다
+#endif
+    if (!pixelFont.empty()) {
+        size_t n = 0;
+        if (void* p = SDL_LoadFile(pixelFont.c_str(), &n)) gGlyphs.assign(static_cast<u8*>(p), static_cast<u8*>(p) + n), SDL_free(p);
+    }
 
     App app;
     if (save.empty()) {

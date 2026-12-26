@@ -35,6 +35,10 @@ struct Settings {
         };
         return list;
     }
+    // 저해상도 글꼴이 들어 있는 판(개인판)에서는 글꼴 항목이 고해상도 대신 그것을 켜고 끈다
+    static const char* label(int i) { return i == FONT && !gGlyphs.empty() ? "둥근모 글꼴" : info()[size_t(i)].label; }
+    bool sharpFont() const { return value[FONT] == 1 && gGlyphs.empty(); }
+
     std::atomic<int> value[ITEMS];
     std::atomic<int> bank{0};  // 마지막에 쓴 저장 묶음
 
@@ -48,6 +52,7 @@ struct Settings {
     int storySpeed() const { return value[STORY] + 2; }
 
     void apply() const {
+        gNewGlyphs = value[FONT] == 1;
         gCheat.unhurt = value[UNHURT] == 1, gCheat.freeMagic = value[MANA] == 1, gCheat.exp10 = value[EXP] == 1;
         gCheat.gold10 = value[GOLD] == 1, gCheat.hit10 = value[HIT] == 1, gCheat.fewer = 1 << value[FEWER];
     }
@@ -113,7 +118,7 @@ public:
             SDL_FRect& at = rows[i] = {left + pad + (cheat ? colW + pad : 0), top + line * (1.25f + row), colW, line * .92f};
             fill(r, at, i == now ? SDL_Color{66, 74, 118, 255} : SDL_Color{38, 41, 62, 255});
             const float mid = at.y + at.h / 2;
-            font.text(Settings::info()[i].label, at.x + pad, mid, line * .4f, white);
+            font.text(Settings::label(i), at.x + pad, mid, line * .4f, white);
             const bool on = v != 0 || (wide(i) > 2 && i != Settings::FILTER);
             font.text(Settings::info()[i].choices[size_t(v)], at.x + at.w - pad, mid, line * .4f, on && v ? title : dim, 1);
         }

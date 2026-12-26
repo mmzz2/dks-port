@@ -18,6 +18,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import pixelfont
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "platform/android"
 SDL = "3.4.22"
@@ -99,6 +101,8 @@ def main():
         sys.exit("ANDROID_HOME에 Android SDK 경로를 지정하세요")
     prepare_sdl()
     prepare_assets()
+    if "personal" in flavors:
+        pixelfont.make(PROJECT / ".sdl/assets-personal")  # 저해상도 글꼴
     kind = "release" if a.release else "debug"
     verb = "install" if a.install else "assemble"
     gradlew = PROJECT / ("gradlew.bat" if os.name == "nt" else "gradlew")
