@@ -59,7 +59,6 @@ android {
     buildTypes { release { if (keyFile.exists()) signingConfig = signingConfigs.dks } }
     sourceSets {
         main { assets.srcDirs += shared }
-        personal { assets.srcDirs += file('../.sdl/assets-personal') }  // 저해상도 글꼴
     }
     flavorDimensions = ['data']
     productFlavors {

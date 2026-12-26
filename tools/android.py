@@ -18,8 +18,6 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-import pixelfont
-
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "platform/android"
 SDL = "3.4.22"
@@ -49,20 +47,20 @@ def prepare_sdl():
 def prepare_assets():
     """글꼴은 PC판과 같은 것(cmake/deps.cmake에 적힌 주소와 해시)을 쓴다"""
     text = (ROOT / "cmake/deps.cmake").read_text(encoding="utf-8")
-    name = "NanumMyeongjo-ExtraBold.ttf"
-    url, sha = re.search(rf"dks_file\({re.escape(name)} (\S+)\s+(\w+)\)", text).groups()
-    url = url.replace("${FONTS}", re.search(r"set\(FONTS (\w+)\)", text)[1])
-    path = ROOT / "work/third_party/dl" / name
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"{url} 받는 중")
-        urllib.request.urlretrieve(url, path)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
-        sys.exit(f"해시가 다릅니다: {path}")
     to = PROJECT / ".sdl/assets"
     to.mkdir(parents=True, exist_ok=True)
-    for f in (path, ROOT / "licenses/THIRD-PARTY.txt"):
-        shutil.copyfile(f, to / f.name)
+    shutil.copyfile(ROOT / "licenses/THIRD-PARTY.txt", to / "THIRD-PARTY.txt")
+    for name in ("NanumMyeongjo-ExtraBold.ttf", "neodgm.ttf"):
+        url, sha = re.search(rf"dks_file\({re.escape(name)} (\S+)\s+(\w+)\)", text).groups()
+        url = url.replace("${FONTS}", re.search(r"set\(FONTS (\w+)\)", text)[1])
+        path = ROOT / "work/third_party/dl" / name
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            print(f"{url} 받는 중")
+            urllib.request.urlretrieve(url, path)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+            sys.exit(f"해시가 다릅니다: {path}")
+        shutil.copyfile(path, to / name)
 
 
 def make_key():
@@ -101,8 +99,6 @@ def main():
         sys.exit("ANDROID_HOME에 Android SDK 경로를 지정하세요")
     prepare_sdl()
     prepare_assets()
-    if "personal" in flavors:
-        pixelfont.make(PROJECT / ".sdl/assets-personal")  # 저해상도 글꼴
     kind = "release" if a.release else "debug"
     verb = "install" if a.install else "assemble"
     gradlew = PROJECT / ("gradlew.bat" if os.name == "nt" else "gradlew")

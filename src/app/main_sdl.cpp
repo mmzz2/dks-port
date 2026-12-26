@@ -20,6 +20,7 @@
 #include "font.h"
 #include "gamepad.h"
 #include "glyphs.h"
+#include "pixelfont.h"
 #include "settings.h"
 #include "touch.h"
 
@@ -511,7 +512,7 @@ void drawLines(SDL_Renderer* r, SDL_Texture*& t, const SDL_FRect& at) {
 int run(int argc, char** argv) {
     std::string data, save;
     int stopAfter = 0, width = 1280, height = 960;
-    std::string script, shots, pixelFont;
+    std::string script, shots;
     bool touchTest = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -521,7 +522,6 @@ int run(int argc, char** argv) {
         else if (i + 1 < argc && a == "--script") script = argv[++i];  // 점검용: "ms:키" 를 공백으로 이은 것. shot은 --shots 폴더에 화면을 남긴다
         else if (i + 1 < argc && a == "--shots") shots = argv[++i];
         else if (i + 1 < argc && a == "--size") sscanf(argv[++i], "%dx%d", &width, &height);  // 점검용
-        else if (i + 1 < argc && a == "--glyphs") pixelFont = argv[++i];  // 개인판에 넣는 저해상도 글꼴 (tools/pixelfont.py)
         else if (a == "--touch") touchTest = true;  // 점검용: 마우스를 손가락으로 친다
         else fatal("사용법: dks [--data 원본 폴더] [--save 저장 폴더]");
     }
@@ -535,13 +535,9 @@ int run(int argc, char** argv) {
     if (!loadGame(data, error)) fatal("%s", error.c_str());
     M.startTime = u32(time(nullptr));
 
-#ifdef SDL_PLATFORM_ANDROID
-    pixelFont = "GLYPHS.BIN";  // 개인판 APK에만 있다
-#endif
-    if (!pixelFont.empty()) {
-        size_t n = 0;
-        if (void* p = SDL_LoadFile(pixelFont.c_str(), &n)) gGlyphs.assign(static_cast<u8*>(p), static_cast<u8*>(p) + n), SDL_free(p);
-    }
+    const std::vector<u32> codes = decodeUtf8(GLYPHS);
+    gGlyphs = pixelGlyphs(codes, gFiles["RPGTXT.FNT"]);
+    if (gGlyphs.empty()) fatal("글꼴 파일(%s)을 읽지 못했습니다", PIXEL_FONT);
 
     App app;
     if (save.empty()) {
@@ -592,7 +588,6 @@ int run(int argc, char** argv) {
     SDL_Texture *texture = nullptr, *front = nullptr, *lines = nullptr;
     Font letters;
     if (!letters.load(renderer)) fatal("글꼴 파일(NanumMyeongjo-ExtraBold.ttf)을 읽지 못했습니다");
-    const std::vector<u32> codes = decodeUtf8(GLYPHS);
     std::vector<GlyphWatch::Mark> marks;
     bool covered = false;
     const std::vector<u8> font = gFiles["RPGTXT.FNT"];

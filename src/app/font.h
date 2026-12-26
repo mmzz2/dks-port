@@ -2,6 +2,7 @@
 #pragma once
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -32,6 +33,21 @@ inline std::vector<u32> decodeUtf8(const char* s) {
     return out;
 }
 
+// 앱과 함께 싣는 파일. 없으면 비어 있다
+inline std::vector<u8> loadAsset(const char* name) {
+    const char* base = nullptr;
+#ifndef SDL_PLATFORM_ANDROID
+    base = SDL_GetBasePath();  // 안드로이드에서는 상대 경로가 APK의 assets다
+#endif
+    size_t n = 0;
+    std::vector<u8> out;
+    if (void* p = SDL_LoadFile(((base ? base : "") + std::string(name)).c_str(), &n)) {
+        out.assign(static_cast<u8*>(p), static_cast<u8*>(p) + n);
+        SDL_free(p);
+    }
+    return out;
+}
+
 class Font {
 public:
     struct Piece {
@@ -41,15 +57,8 @@ public:
 
     bool load(SDL_Renderer* r) {
         renderer = r;
-        const char* base = nullptr;
-#ifndef SDL_PLATFORM_ANDROID
-        base = SDL_GetBasePath();  // 안드로이드에서는 상대 경로가 APK의 assets다
-#endif
-        size_t n = 0;
-        void* p = SDL_LoadFile(((base ? base : "") + std::string("NanumMyeongjo-ExtraBold.ttf")).c_str(), &n);
-        if (!p) return false;
-        data.assign(static_cast<u8*>(p), static_cast<u8*>(p) + n);
-        SDL_free(p);
+        data = loadAsset("NanumMyeongjo-ExtraBold.ttf");
+        if (data.empty()) return false;
         if (!stbtt_InitFont(&info, data.data(), 0)) return data.clear(), false;
         int x0, y0, x1, y1, bearing;
         stbtt_GetCodepointHMetrics(&info, 0xAC00, &cellW, &bearing);  // '가'

@@ -21,7 +21,7 @@ struct Settings {
     static const std::vector<Info>& info() {
         static const std::vector<const char*> onOff = {"끔", "켬"};
         static const std::vector<Info> list = {
-            {"font", "고해상도 글꼴", onOff, 1},
+            {"font", "글꼴", {"원본", "둥근모", "고해상도"}, 1},
             {"filter", "화면", {"선명하게", "부드럽게", "주사선"}, 0},
             {"walk", "걷는 속도", {"1배", "2배", "3배"}, 0},
             {"battle", "전투 속도", {"1배", "2배", "4배"}, 0},
@@ -35,9 +35,7 @@ struct Settings {
         };
         return list;
     }
-    // 저해상도 글꼴이 들어 있는 판(개인판)에서는 글꼴 항목이 고해상도 대신 그것을 켜고 끈다
-    static const char* label(int i) { return i == FONT && !gGlyphs.empty() ? "둥근모 글꼴" : info()[size_t(i)].label; }
-    bool sharpFont() const { return value[FONT] == 1 && gGlyphs.empty(); }
+    bool sharpFont() const { return value[FONT] == 2; }  // 찍힌 글자를 덮어 그린다 (glyphs.h)
 
     std::atomic<int> value[ITEMS];
     std::atomic<int> bank{0};  // 마지막에 쓴 저장 묶음
@@ -52,7 +50,7 @@ struct Settings {
     int storySpeed() const { return value[STORY] + 2; }
 
     void apply() const {
-        gNewGlyphs = value[FONT] == 1;
+        gNewGlyphs = value[FONT] == 1;  // 게임이 읽는 글자를 바꾼다 (pixelfont.h)
         gCheat.unhurt = value[UNHURT] == 1, gCheat.freeMagic = value[MANA] == 1, gCheat.exp10 = value[EXP] == 1;
         gCheat.gold10 = value[GOLD] == 1, gCheat.hit10 = value[HIT] == 1, gCheat.fewer = 1 << value[FEWER];
     }
@@ -118,7 +116,7 @@ public:
             SDL_FRect& at = rows[i] = {left + pad + (cheat ? colW + pad : 0), top + line * (1.25f + row), colW, line * .92f};
             fill(r, at, i == now ? SDL_Color{66, 74, 118, 255} : SDL_Color{38, 41, 62, 255});
             const float mid = at.y + at.h / 2;
-            font.text(Settings::label(i), at.x + pad, mid, line * .4f, white);
+            font.text(Settings::info()[size_t(i)].label, at.x + pad, mid, line * .4f, white);
             const bool on = v != 0 || (wide(i) > 2 && i != Settings::FILTER);
             font.text(Settings::info()[i].choices[size_t(v)], at.x + at.w - pad, mid, line * .4f, on && v ? title : dim, 1);
         }

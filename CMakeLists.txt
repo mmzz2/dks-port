@@ -45,7 +45,7 @@ if(TARGET dks)
   target_include_directories(dks SYSTEM PRIVATE ${DKS_DL})
 endif()
 if(WIN32)
-  add_custom_command(TARGET dks POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> ${DKS_DL}/NanumMyeongjo-ExtraBold.ttf ${CMAKE_SOURCE_DIR}/licenses/THIRD-PARTY.txt $<TARGET_FILE_DIR:dks>)
+  add_custom_command(TARGET dks POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> ${DKS_DL}/NanumMyeongjo-ExtraBold.ttf ${DKS_DL}/neodgm.ttf ${CMAKE_SOURCE_DIR}/licenses/THIRD-PARTY.txt $<TARGET_FILE_DIR:dks>)
 endif()
 
 # 창 없는 개발용 실행 파일: 원본과의 비교, 대본 실행

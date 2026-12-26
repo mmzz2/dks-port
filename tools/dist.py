@@ -17,9 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT, BUILD = ROOT / "work/dist", ROOT / "work/build-dist"
-WINDOWS = ["dks.exe", "SDL3.dll", "NanumMyeongjo-ExtraBold.ttf", "THIRD-PARTY.txt"]
+WINDOWS = ["dks.exe", "SDL3.dll", "NanumMyeongjo-ExtraBold.ttf", "neodgm.ttf", "THIRD-PARTY.txt"]
 APK_ALLOWED = re.compile(r"(AndroidManifest\.xml|classes\d*\.dex|resources\.arsc|res/.+|META-INF/.+|kotlin/.+|DebugProbesKt\.bin"
-                         r"|lib/(arm64-v8a|x86_64)/(libSDL3|libmain|libc\+\+_shared)\.so|assets/(NanumMyeongjo-ExtraBold\.ttf|THIRD-PARTY\.txt|dexopt/.+))")
+                         r"|lib/(arm64-v8a|x86_64)/(libSDL3|libmain|libc\+\+_shared)\.so|assets/(NanumMyeongjo-ExtraBold\.ttf|neodgm\.ttf|THIRD-PARTY\.txt|dexopt/.+))")
 
 
 def step(*cmd):
