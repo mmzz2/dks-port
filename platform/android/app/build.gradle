@@ -61,7 +61,7 @@ android {
     flavorDimensions = ['data']
     productFlavors {
         personal { dimension 'data' }                             // 개인판: 원본 데이터 포함. 배포하지 않는다
-        pub { dimension 'data'; applicationIdSuffix '.pub' }      // 공개판: 사용자가 원본 폴더를 고른다
+        pub { dimension 'data'; applicationIdSuffix '.pub' }      // 공개판: 사용자가 원본 폴더나 zip을 고른다
     }
     externalNativeBuild { cmake {
         path = new File(repo, 'CMakeLists.txt')

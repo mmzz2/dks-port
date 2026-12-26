@@ -14,11 +14,18 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
 
 /** 원본 게임 파일을 앱 안의 폴더에 준비한다. */
 final class GameData {
@@ -30,10 +37,13 @@ final class GameData {
         "RPGTXT.0S", "RPGTXT.1", "RPGTXT.1S", "RPGTXT.2", "RPGTXT.2S", "RPGTXT.FNT", "SOUND.0", "SSF.0", "VOC.0",
     };
     private static final long MAX_SIZE = 16 << 20;  // 가장 큰 원본 파일보다 넉넉하게
+    private static final long MAX_ZIP = 256 << 20;
 
     static final class Missing extends IOException {
         Missing(String names) { super(names); }
     }
+
+    static final class NotZip extends IOException {}
 
     static final class NotSave extends IOException {}
 
@@ -115,11 +125,66 @@ final class GameData {
             while (q != null && q.moveToNext())
                 found.put(q.getString(1).toUpperCase(Locale.ROOT), DocumentsContract.buildDocumentUriUsingTree(tree, q.getString(0)));
         }
-        List<String> missing = new ArrayList<>();
-        for (String f : FILES) if (!found.containsKey(f)) missing.add(f);
-        if (missing.size() > 5) throw new Missing(String.join(", ", missing.subList(0, 3)) + " … (" + missing.size() + ")");
-        if (!missing.isEmpty()) throw new Missing(String.join(", ", missing));
+        check(found);
         copy(c, name -> r.openInputStream(found.get(name)));
+    }
+
+    /** 사용자가 고른 zip. 게임이 안쪽 폴더에 들어 있어도 된다. */
+    static void copyZip(Context c, Uri from) throws IOException {
+        File tmp = new File(c.getCacheDir(), "pick.zip");
+        try {
+            try (InputStream in = c.getContentResolver().openInputStream(from); FileOutputStream out = new FileOutputStream(tmp)) {
+                if (in == null) throw new IOException(from.toString());
+                byte[] buf = new byte[1 << 16];
+                long total = 0;
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    if ((total += n) > MAX_ZIP) throw new NotZip();
+                    out.write(buf, 0, n);
+                }
+            }
+            // 한글 폴더 이름은 CP949일 때가 많다. 이름을 UTF-8로 읽으면 열지 못하므로 어떤 바이트든 받는 것으로 읽는다
+            try (ZipFile zip = new ZipFile(tmp, StandardCharsets.ISO_8859_1)) {
+                Map<String, Map<String, ZipEntry>> folders = new HashMap<>();
+                for (ZipEntry e : Collections.list(zip.entries())) {
+                    String path = e.getName().replace('\\', '/').toUpperCase(Locale.ROOT);
+                    int cut = path.lastIndexOf('/') + 1;
+                    folders.computeIfAbsent(path.substring(0, cut), k -> new HashMap<>()).put(path.substring(cut), e);
+                }
+                Map<String, ZipEntry> best = new HashMap<>();
+                for (Map<String, ZipEntry> f : folders.values()) if (missing(f).size() < missing(best).size()) best = f;
+                check(best);
+                Map<String, ZipEntry> found = best;
+                copy(c, name -> checked(zip, found.get(name)));
+            } catch (ZipException e) {
+                throw new NotZip();
+            }
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    /** ZipFile은 내용이 깨져도 모르고 넘어가므로 끝까지 읽었을 때 CRC를 맞춰 본다. */
+    private static InputStream checked(ZipFile zip, ZipEntry e) throws IOException {
+        return new CheckedInputStream(zip.getInputStream(e), new CRC32()) {
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                int n = super.read(b, off, len);
+                if (n < 0 && getChecksum().getValue() != e.getCrc()) throw new ZipException(e.getName());
+                return n;
+            }
+        };
+    }
+
+    private static List<String> missing(Map<String, ?> found) {
+        List<String> names = new ArrayList<>();
+        for (String f : FILES) if (!found.containsKey(f)) names.add(f);
+        return names;
+    }
+
+    private static void check(Map<String, ?> found) throws Missing {
+        List<String> names = missing(found);
+        if (names.size() > 5) throw new Missing(String.join(", ", names.subList(0, 3)) + " … (" + names.size() + ")");
+        if (!names.isEmpty()) throw new Missing(String.join(", ", names));
     }
 
     /** 임시 폴더에 다 복사한 뒤 이름을 바꿔, 도중에 끊겨도 반쪽짜리가 남지 않게 한다. */
