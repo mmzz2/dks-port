@@ -236,6 +236,7 @@ static int run(int argc, char** argv) {
         else if (a == "--shard") sscanf(next().c_str(), "%d/%d", &gShard, &gShards);
         else if (a == "--nofight") gSkipFight = true;  // 전투를 건너뛰고 이긴 것으로 한다 (원본 쪽도)
         else if (a == "--release") release = true;  // 배포판처럼, 옮기지 않은 함수가 불리면 멈춘다
+        else if (a == "--keep-hero") gKeepHero = true;  // 앱처럼, 일행이 나오는 동안 주인공을 지우지 않는다
         else if (a == "--log") gLogChecks = true;
         else if (a == "--only") gOnly = next();
         else if (a == "--from") gVerifyFrom = strtoull(next().c_str(), nullptr, 10) * 1000;

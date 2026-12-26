@@ -119,6 +119,7 @@ void fnaop(i16 mode);
 u16 walk_1(u16 map);
 i16 dokucheck();
 i16 speak_line(i16 x, u16 y, i16 who);
+extern bool gKeepHero;  // 원본의 그리기 실수를 고칠지. 원본과 비교할 때는 끈다
 void movesss(i16 base, i16 out, i16 face);
 void movelll(i16 base, i16 face);
 void movesss1(i16 out, i16 face);

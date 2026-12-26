@@ -547,6 +547,7 @@ int run(int argc, char** argv) {
     app.loadSaves();
     app.audio = std::make_unique<Audio>();
     gHost = &app;
+    gKeepHero = true;
 
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     if (touchTest) SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");

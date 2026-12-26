@@ -554,10 +554,20 @@ i16 speak_line(i16 x, u16 y, i16 who) {
 static const u16 PACE = 100;
 static u8* walker(int who) { return mat(v::OP(who)[7]); }
 
-// 주인공 뒤에서 일행이 나와 양옆에 선다. base는 lunix와 배경 저장 칸의 시작 번호
+bool gKeepHero = false;
+
+// 주인공 뒤에서 일행이 나와 양옆에 선다. base는 lunix와 배경 저장 칸의 시작 번호.
+// 원본은 주인공부터 지우고 일행이 다 나온 뒤에야 다시 그려 그동안 주인공이 보이지 않는다. gKeepHero면 처음부터 세워 둔다(movesss1처럼)
 void movesss(i16 base, i16 out, i16 face) {
     i16 *hx = reinterpret_cast<i16*>(&v::x), *hy = reinterpret_cast<i16*>(&v::y);
-    no_pimage(v::x, v::y, v::bak[0]);
+    if (gKeepHero)
+        for (i8 pg : {v::page, i8(1 - v::page)}) {
+            msetactivepage(pg);
+            putimage(*hx, *hy, v::bak[0], COPY_PUT);
+            fimg(i16(v::OP(0)[7] * 8 + (face == 0 ? 3 : face == 1 ? 1 : face == 2 ? 5 : 7)), *hx, *hy, 2);
+            setvisualpage(pg);
+        }
+    else no_pimage(v::x, v::y, v::bak[0]);
     for (int i = 4; i > 0; i--) {
         if (!v::sexs(i, 0).max) continue;
         i16 &x = v::lunix[base + i - 1], &y = v::luniy[base + i - 1];
