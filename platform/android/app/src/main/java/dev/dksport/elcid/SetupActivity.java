@@ -80,6 +80,8 @@ public class SetupActivity extends Activity {
                 job.run();
             } catch (GameData.Missing e) {
                 error = getString(R.string.setup_missing, e.getMessage());
+            } catch (GameData.WrongGame e) {
+                error = getString(R.string.setup_wrong);
             } catch (GameData.NotZip e) {
                 error = getString(R.string.setup_not_zip);
             } catch (IOException | RuntimeException e) {

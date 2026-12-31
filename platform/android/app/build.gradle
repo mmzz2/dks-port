@@ -83,4 +83,7 @@ androidComponents {
     }
 }
 
+// 자바만 쓰는데 빌드 도구가 저절로 넣는 Kotlin 라이브러리를 뺀다
+configurations.matching { it.name.endsWith('RuntimeClasspath') }.configureEach { exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib' }
+
 dependencies { implementation files(sdl) }

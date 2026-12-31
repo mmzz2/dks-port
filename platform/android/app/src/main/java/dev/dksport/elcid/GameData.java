@@ -14,6 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,6 +45,9 @@ final class GameData {
     }
 
     static final class NotZip extends IOException {}
+
+    /** 이 이식판이 읽을 수 없는 판본의 DKS.EXE. */
+    static final class WrongGame extends IOException {}
 
     static final class NotSave extends IOException {}
 
@@ -101,7 +105,23 @@ final class GameData {
         return out.toByteArray();
     }
 
-    static boolean ready(Context c) { return new File(folder(c), "DKS.EXE").exists(); }
+    /** 못 쓰는 DKS.EXE가 들어 있으면 준비되지 않은 것으로 보아 다시 고르게 한다. */
+    static boolean ready(Context c) { return supported(new File(folder(c), "DKS.EXE")); }
+
+    /** dos.cpp의 loadGame과 같은 검사: EXE 형식, 크기, 데이터 세그먼트(39B2)의 0x292에 있는 파일 이름. */
+    private static boolean supported(File exe) {
+        try (RandomAccessFile f = new RandomAccessFile(exe, "r")) {
+            if (f.length() < 0x4400 + 249830 || f.readUnsignedByte() != 'M' || f.readUnsignedByte() != 'Z') return false;
+            f.seek(8);
+            int head = (f.readUnsignedByte() | f.readUnsignedByte() << 8) * 16;
+            byte[] name = new byte[6];
+            f.seek(head + 0x39B2 * 16 + 0x292);
+            f.readFully(name);
+            return new String(name, StandardCharsets.ISO_8859_1).equals("ssf.0\0");
+        } catch (IOException e) {
+            return false;
+        }
+    }
 
     static boolean bundled(Context c) {
         try {
@@ -201,6 +221,10 @@ final class GameData {
                     if ((total += n) > MAX_SIZE) throw new IOException(name);
                     out.write(buf, 0, n);
                 }
+            }
+            if (name.equals("DKS.EXE") && !supported(new File(tmp, name))) {
+                clear(tmp);
+                throw new WrongGame();
             }
         }
         clear(to);

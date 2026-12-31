@@ -17,8 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT, BUILD = ROOT / "work/dist", ROOT / "work/build-dist"
-WINDOWS = ["dks.exe", "SDL3.dll", "NanumMyeongjo-ExtraBold.ttf", "neodgm.ttf", "THIRD-PARTY.txt"]
-APK_ALLOWED = re.compile(r"(AndroidManifest\.xml|classes\d*\.dex|resources\.arsc|res/.+|META-INF/.+|kotlin/.+|DebugProbesKt\.bin"
+WINDOWS = ["dks.exe", "SDL3.dll", "NanumMyeongjo-ExtraBold.ttf", "neodgm.ttf"]
+APK_ALLOWED = re.compile(r"(AndroidManifest\.xml|classes\d*\.dex|resources\.arsc|res/.+|META-INF/.+"
                          r"|lib/(arm64-v8a|x86_64)/(libSDL3|libmain|libc\+\+_shared)\.so|assets/(NanumMyeongjo-ExtraBold\.ttf|neodgm\.ttf|THIRD-PARTY\.txt|dexopt/.+))")
 
 
@@ -67,6 +67,8 @@ def main():
     with zipfile.ZipFile(made[0], "w", zipfile.ZIP_DEFLATED) as z:
         for n in WINDOWS:
             z.write(BUILD / n, f"elcid-{version}/{n}")
+        z.write(ROOT / "LICENSE", f"elcid-{version}/LICENSE.txt")
+        z.write(ROOT / "licenses/THIRD-PARTY.txt", f"elcid-{version}/THIRD-PARTY.txt")
         text = (ROOT / "docs/PLAY.txt").read_text(encoding="utf-8").replace("\n", "\r\n")
         z.writestr(f"elcid-{version}/읽어보기.txt", b"\xef\xbb\xbf" + text.encode())
     apk = ROOT / "work/android/app/outputs/apk"

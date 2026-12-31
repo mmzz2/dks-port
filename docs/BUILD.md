@@ -144,4 +144,5 @@ python tools/dist.py --personal      개인판 APK
 | ymfm (7c14828) | OPL2 음원 | BSD-3-Clause |
 | 나눔명조 ExtraBold | 고해상도 글꼴, 설정 화면 | OFL-1.1 |
 | Neo둥근모 1.601 | 둥근모 글꼴 | OFL-1.1 |
+| LLVM libc++ (NDK 28.2) | 안드로이드판의 C++ 표준 라이브러리 | Apache-2.0 WITH LLVM-exception |
 | stb_truetype 1.28 | 글꼴 그리기 | MIT 또는 퍼블릭 도메인 |
